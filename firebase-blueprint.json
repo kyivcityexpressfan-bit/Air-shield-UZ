@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public best-score leaderboard record for an authenticated dispatcher.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID of the player."
+        },
+        "callsign": {
+          "type": "string",
+          "description": "Public dispatcher callsign or display name (no email or PII)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest score achieved across all shifts."
+        },
+        "highestLevel": {
+          "type": "integer",
+          "description": "Maximum shift level reached."
+        },
+        "trainsSaved": {
+          "type": "integer",
+          "description": "Total trains saved in best or cumulative record."
+        },
+        "threatsNeutralized": {
+          "type": "integer",
+          "description": "Total aerial threats neutralized."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC", "PRIVATE"],
+          "description": "Visibility flag used by rule-enforced leaderboard queries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "callsign",
+        "bestScore",
+        "highestLevel",
+        "trainsSaved",
+        "threatsNeutralized",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShiftRunRecord": {
+      "title": "ShiftRunRecord",
+      "description": "Personal shift mission history record for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Final score for the completed shift."
+        },
+        "levelReached": {
+          "type": "integer",
+          "description": "Level reached during the shift."
+        },
+        "trainsSaved": {
+          "type": "integer",
+          "description": "Number of trains saved by timely stops or protection."
+        },
+        "threatsNeutralized": {
+          "type": "integer",
+          "description": "Number of drones and missiles neutralized by special vehicles."
+        },
+        "hitsTaken": {
+          "type": "integer",
+          "description": "Number of enemy impacts absorbed by trains or tracks."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Duration of the shift in seconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "score",
+        "levelReached",
+        "trainsSaved",
+        "threatsNeutralized",
+        "hitsTaken",
+        "durationSeconds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global dispatcher leaderboard keyed by userId."
+    },
+    "/users/{userId}/runs/{runId}": {
+      "schema": { "$ref": "#/entities/ShiftRunRecord" },
+      "description": "User-scoped history of completed monitoring shifts."
+    }
+  }
+}

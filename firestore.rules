@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything not explicitly permitted
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 30 &&
+             data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 10000000 &&
+             data.highestLevel is int && data.highestLevel >= 1 && data.highestLevel <= 999 &&
+             data.trainsSaved is int && data.trainsSaved >= 0 && data.trainsSaved <= 100000 &&
+             data.threatsNeutralized is int && data.threatsNeutralized >= 0 && data.threatsNeutralized <= 100000 &&
+             data.visibility is string && data.visibility in ['PUBLIC', 'PRIVATE'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidShiftRun(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.score is int && data.score >= 0 && data.score <= 10000000 &&
+             data.levelReached is int && data.levelReached >= 1 && data.levelReached <= 999 &&
+             data.trainsSaved is int && data.trainsSaved >= 0 && data.trainsSaved <= 100000 &&
+             data.threatsNeutralized is int && data.threatsNeutralized >= 0 && data.threatsNeutralized <= 100000 &&
+             data.hitsTaken is int && data.hitsTaken >= 0 && data.hitsTaken <= 1000 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Global leaderboard: each entryId matches the owning user's UID
+    match /leaderboard/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) &&
+        (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid);
+
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+      allow create: if isSignedIn() &&
+        isValidId(entryId) &&
+        request.auth.uid == entryId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'callsign', 'bestScore', 'highestLevel',
+          'trainsSaved', 'threatsNeutralized', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'callsign', 'bestScore', 'highestLevel',
+          'trainsSaved', 'threatsNeutralized', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(entryId) &&
+        isValidLeaderboardEntry(incoming()) &&
+        request.auth.uid == entryId &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'callsign', 'bestScore', 'highestLevel',
+          'trainsSaved', 'threatsNeutralized', 'visibility', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(entryId) &&
+        request.auth.uid == entryId &&
+        existing().userId == request.auth.uid;
+    }
+
+    // Personal shift history subcollection scoped to userId
+    match /users/{userId}/runs/{runId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(runId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(runId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'score', 'levelReached', 'trainsSaved',
+          'threatsNeutralized', 'hitsTaken', 'durationSeconds', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'score', 'levelReached', 'trainsSaved',
+          'threatsNeutralized', 'hitsTaken', 'durationSeconds', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidShiftRun(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(runId) &&
+        isValidShiftRun(incoming()) &&
+        request.auth.uid == userId &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'score', 'levelReached', 'trainsSaved',
+          'threatsNeutralized', 'hitsTaken', 'durationSeconds', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(runId) &&
+        request.auth.uid == userId &&
+        existing().userId == request.auth.uid;
+    }
+  }
+}

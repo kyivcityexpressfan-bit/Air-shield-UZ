@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>УЗ Монітор — Моніторингова група Укрзалізниці</title>
+  <style>
+    :root {
+      --bg: #070e1a;
+      --surface: #111f36;
+      --surface-low: #0c1628;
+      --border: #2a426b;
+      --azure: #3b82f6;
+      --gold: #facc15;
+      --cyan: #22d3ee;
+      --green: #10b981;
+      --red: #ef4444;
+      --orange: #fb923c;
+      --magenta: #f43f5e;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 12px;
+    }
+    .app {
+      width: 100%;
+      max-width: 1120px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .hud {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      background: rgba(59, 130, 246, 0.22);
+      border: 1px solid var(--azure);
+      color: var(--cyan);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-family: monospace;
+      font-weight: 700;
+    }
+    .score { font-family: monospace; font-size: 22px; font-weight: 800; color: var(--gold); }
+    .integrity-wrap { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 8px; font-family: monospace; font-size: 12px; }
+    .bar { flex: 1; height: 8px; background: var(--surface-low); border-radius: 4px; overflow: hidden; }
+    .bar > div { height: 100%; background: var(--green); transition: width 0.2s, background 0.2s; }
+    .main-grid { display: grid; grid-template-columns: 1.35fr 0.95fr; gap: 10px; }
+    @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; } }
+    .radar-wrap {
+      position: relative;
+      background: var(--surface-low);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+    }
+    canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    .panel {
+      background: var(--surface-low);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel-title { font-family: monospace; font-weight: 700; color: var(--gold); font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+    .board-list { display: flex; flex-direction: column; gap: 6px; }
+    .train-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .train-row.threat { border-color: var(--red); background: rgba(239, 68, 68, 0.14); }
+    .train-meta { display: flex; flex-direction: column; gap: 2px; }
+    .train-num { font-family: monospace; color: var(--gold); font-weight: 700; font-size: 13px; }
+    .train-sub { font-size: 11px; color: var(--muted); font-family: monospace; }
+    button {
+      border: none;
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-weight: 700;
+      font-family: monospace;
+      cursor: pointer;
+      color: var(--text);
+      background: var(--azure);
+    }
+    button.stop { background: #471419; color: var(--red); border: 1px solid var(--red); }
+    button.go { background: #0b3529; color: var(--green); border: 1px solid var(--green); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .units { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .unit-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      text-align: left;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .unit-btn.armed { border-color: var(--gold); background: rgba(250, 204, 21, 0.14); }
+    .lb-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 12px; }
+    .lb-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: monospace; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="hud">
+      <div class="brand">
+        <span class="badge" id="levelBadge">РІВ. 1</span>
+        <div>
+          <div style="font-weight:800;font-size:15px;">МОНІТОРИНГОВА ГРУПА УЗ</div>
+          <div style="font-size:11px;color:var(--muted);">Веб-версія для GitHub Pages</div>
+        </div>
+      </div>
+      <div class="score" id="scoreEl">0</div>
+      <div class="integrity-wrap">
+        <span id="intText">МЕРЕЖА 100%</span>
+        <div class="bar"><div id="intBar" style="width:100%;"></div></div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button id="pauseBtn">ПАУЗА</button>
+        <button id="restartBtn" style="background:#1e3a5f;">ЗАНОВО</button>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="radar-wrap">
+        <canvas id="radar" width="800" height="600"></canvas>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>ТАБЛО ПОЇЗДІВ УЗ</span>
+          <button id="stopThreatBtn" class="stop" style="display:none;padding:4px 8px;">СТОП ЗАГРОЗА</button>
+        </div>
+        <div class="board-list" id="board"></div>
+
+        <div class="panel-title" style="margin-top:4px;">
+          <span>СПЕЦТЕХНІКА (ОБЕРІТЬ І ТИЦЬНІТЬ НА РАДАР)</span>
+        </div>
+        <div class="units" id="units"></div>
+
+        <div class="lb-box">
+          <div class="panel-title" style="margin-bottom:6px;">
+            <span>ЛОКАЛЬНИЙ РЕЙТИНГ (GITHUB PAGES)</span>
+          </div>
+          <div id="lbList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('radar');
+    const ctx = canvas.getContext('2d');
+    const corridors = [
+      { id: 'kl', num: '№ 715', name: 'Київ — Львів', lvl: 1, pts: [[0.50,0.24],[0.32,0.30],[0.14,0.34]] },
+      { id: 'kh', num: '№ 724', name: 'Київ — Харків', lvl: 1, pts: [[0.50,0.24],[0.67,0.25],[0.84,0.27]] },
+      { id: 'ko', num: '№ 105', name: 'Київ — Одеса', lvl: 2, pts: [[0.50,0.24],[0.47,0.53],[0.48,0.80]] },
+      { id: 'dz', num: '№ 038', name: 'Дніпро — Запоріжжя', lvl: 3, pts: [[0.74,0.52],[0.77,0.61],[0.79,0.70]] },
+      { id: 'vd', num: '№ 086', name: 'Вінниця — Дніпро', lvl: 4, pts: [[0.35,0.44],[0.55,0.49],[0.74,0.52]] }
+    ];
+    const stations = [
+      ['Львів',0.14,0.34],['Вінниця',0.35,0.44],['Київ',0.50,0.24],
+      ['Одеса',0.48,0.80],['Дніпро',0.74,0.52],['Харків',0.84,0.27],['Запоріжжя',0.79,0.70]
+    ];
+    const unitDefs = [
+      { id: 'EW', name: 'РЕБ-Дрезина', desc: 'Глушить БПЛА', cd: 8.5, dur: 7.5, r: 0.17, color: '#22d3ee' },
+      { id: 'AA', name: 'МВГ Зеніт', desc: 'Збиває БПЛА/Реакт.', cd: 7.0, dur: 5.5, r: 0.18, color: '#facc15' },
+      { id: 'ARM', name: 'Бронепоїзд ППО', desc: 'Збиває навіть ракети', cd: 14.0, dur: 8.0, r: 0.20, color: '#60a5fa' },
+      { id: 'REP', name: 'Ремпотяг', desc: 'Ремонт +14% мережі', cd: 12.0, dur: 3.5, r: 0.21, color: '#10b981' }
+    ];
+    const targetDefs = {
+      UAV: { label: 'БПЛА', speed: 0.072, hp: 1.0, r: 0.068, dmg: 18, color: '#fb923c', pts: 140 },
+      JET: { label: 'Реактивний БПЛА', speed: 0.132, hp: 1.6, r: 0.076, dmg: 25, color: '#f43f5e', pts: 210 },
+      MISSILE: { label: 'Ракета', speed: 0.195, hp: 2.6, r: 0.088, dmg: 34, color: '#ef4444', pts: 310 }
+    };
+
+    let state = {};
+    function posOn(pts, t) {
+      const s = pts.length - 1;
+      const sc = Math.max(0, Math.min(1, t)) * s;
+      const i = Math.min(s - 1, Math.floor(sc));
+      const lt = sc - i;
+      return [pts[i][0] + (pts[i+1][0]-pts[i][0])*lt, pts[i][1] + (pts[i+1][1]-pts[i][1])*lt];
+    }
+
+    function initGame() {
+      state = {
+        level: 1, levelTimer: 0, spawnTimer: 1.4, score: 0, integrity: 100,
+        saved: 0, hits: 0, paused: false, over: false, armed: null, sweep: 0,
+        cooldowns: { EW: 0, AA: 0, ARM: 0, REP: 0 },
+        trains: [], targets: [], units: [], impacts: [], scoreSaved: false
+      };
+      syncTrains();
+      renderLeaderboard();
+    }
+
+    function syncTrains() {
+      corridors.filter(c => c.lvl <= state.level).forEach((c, idx) => {
+        if (!state.trains.some(t => t.id === c.id)) {
+          const prog = ((idx * 0.27) + 0.18) % 0.8 + 0.1;
+          const [x, y] = posOn(c.pts, prog);
+          state.trains.push({
+            id: c.id, num: c.num, name: c.name, pts: c.pts, prog, dir: idx % 2 === 0 ? 1 : -1,
+            speedFrac: 1, baseSpeed: 0.068 + idx * 0.004, stop: false, damaged: 0, threat: false, x, y
+          });
+        }
+      });
+    }
+
+    function spawnTarget() {
+      const r = Math.random();
+      let type = 'UAV';
+      if (state.level === 1 && r > 0.82) type = 'JET';
+      else if (state.level === 2) type = r < 0.58 ? 'UAV' : r < 0.90 ? 'JET' : 'MISSILE';
+      else if (state.level >= 3) type = r < 0.36 ? 'UAV' : r < 0.72 ? 'JET' : 'MISSILE';
+
+      const def = targetDefs[type];
+      const tr = state.trains[Math.floor(Math.random() * state.trains.length)];
+      const edge = Math.random();
+      const sx = edge < 0.5 ? 0.15 + Math.random() * 0.75 : 1.03;
+      const sy = edge < 0.5 ? -0.03 : 0.1 + Math.random() * 0.75;
+      const lead = Math.max(0.05, Math.min(0.95, tr.prog + tr.dir * tr.baseSpeed * 2.0));
+      const [tx, ty] = tr.stop ? [tr.x, tr.y] : posOn(tr.pts, lead);
+      const dx = tx - sx, dy = ty - sy, d = Math.hypot(dx, dy) || 0.1;
+      const spd = def.speed * (1 + (state.level - 1) * 0.14);
+      state.targets.push({ type, def, x: sx, y: sy, vx: dx/d*spd, vy: dy/d*spd, tx, ty, tid: tr.id, hp: def.hp });
+    }
+
+    function step(dt) {
+      if (state.paused || state.over) return;
+      state.sweep = (state.sweep + dt * 75) % 360;
+      state.levelTimer += dt;
+      if (state.levelTimer >= 24) {
+        state.levelTimer = 0; state.level++; state.score += state.level * 100;
+        state.integrity = Math.min(100, state.integrity + 6);
+        syncTrains();
+      }
+      for (const k in state.cooldowns) state.cooldowns[k] = Math.max(0, state.cooldowns[k] - dt);
+
+      const lvlSpd = 1 + (state.level - 1) * 0.08;
+      state.trains.forEach(t => {
+        if (t.damaged > 0) { t.damaged = Math.max(0, t.damaged - dt); t.speedFrac = 0; t.stop = true; }
+        else if (t.stop) t.speedFrac = Math.max(0, t.speedFrac - 1.5 * dt);
+        else { t.speedFrac = Math.min(1, t.speedFrac + 0.85 * dt); state.score += 3 * dt; }
+        t.prog += t.dir * t.baseSpeed * lvlSpd * t.speedFrac * dt;
+        if (t.prog >= 1) { t.prog = 1; t.dir = -1; }
+        if (t.prog <= 0) { t.prog = 0; t.dir = 1; }
+        [t.x, t.y] = posOn(t.pts, t.prog);
+        t.threat = false;
+      });
+
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        spawnTarget();
+        state.spawnTimer = Math.max(1.1, 3.2 - (state.level - 1) * 0.25);
+      }
+
+      state.units = state.units.filter(u => (u.rem -= dt) > 0);
+      const nextTargets = [];
+      for (const tg of state.targets) {
+        let slow = 1, drain = 0;
+        for (const u of state.units) {
+          if (Math.hypot(u.x - tg.x, u.y - tg.y) <= u.def.r) {
+            if (u.def.id === 'EW' && tg.type === 'UAV') { drain += 1.0 * dt; slow = 0.45; }
+            if (u.def.id === 'EW' && tg.type === 'JET') { drain += 0.35 * dt; slow = 0.65; }
+            if (u.def.id === 'AA' && tg.type !== 'MISSILE') drain += 1.6 * dt;
+            if (u.def.id === 'ARM') drain += (tg.type === 'MISSILE' ? 1.5 : 2.1) * dt;
+          }
+        }
+        tg.hp -= drain;
+        if (tg.hp <= 0) {
+          state.score += tg.def.pts; state.saved++;
+          state.impacts.push({ x: tg.x, y: tg.y, r: tg.def.r, hit: false, label: 'ЗБИТО!', age: 0 });
+          continue;
+        }
+        tg.x += tg.vx * slow * dt; tg.y += tg.vy * slow * dt;
+        if (Math.hypot(tg.tx - tg.x, tg.ty - tg.y) <= 0.018) {
+          const hitTrains = state.trains.filter(t => Math.hypot(t.x - tg.tx, t.y - tg.ty) <= tg.def.r);
+          if (hitTrains.length) {
+            state.hits++; state.integrity = Math.max(0, state.integrity - tg.def.dmg);
+            hitTrains.forEach(t => { t.damaged = 7; t.stop = true; t.speedFrac = 0; });
+            state.impacts.push({ x: tg.tx, y: tg.ty, r: tg.def.r * 1.3, hit: true, label: 'ПРИЛІТ!', age: 0 });
+          } else {
+            state.saved++; state.score += tg.def.pts;
+            state.impacts.push({ x: tg.tx, y: tg.ty, r: tg.def.r, hit: false, label: 'ВРЯТОВАНО!', age: 0 });
+          }
+          continue;
+        }
+        const tr = state.trains.find(t => t.id === tg.tid);
+        if (tr && Math.hypot(tr.x - tg.tx, tr.y - tg.ty) <= tg.def.r * 1.6) tr.threat = true;
+        nextTargets.push(tg);
+      }
+      state.targets = nextTargets;
+      state.impacts = state.impacts.filter(i => (i.age += dt) < 1.3);
+
+      if (state.integrity <= 0 && !state.over) {
+        state.over = true;
+        saveScore(Math.floor(state.score), state.level, state.saved);
+      }
+    }
+
+    function draw() {
+      const W = canvas.width, H = canvas.height;
+      ctx.fillStyle = '#0c1628'; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(34,211,238,0.08)'; ctx.lineWidth = 1;
+      for (let i=1;i<8;i++){ ctx.beginPath();ctx.moveTo(W/8*i,0);ctx.lineTo(W/8*i,H);ctx.stroke(); ctx.beginPath();ctx.moveTo(0,H/8*i);ctx.lineTo(W,H/8*i);ctx.stroke(); }
+
+      corridors.forEach(c => {
+        ctx.beginPath();
+        c.pts.forEach((p, idx) => idx ? ctx.lineTo(p[0]*W, p[1]*H) : ctx.moveTo(p[0]*W, p[1]*H));
+        ctx.strokeStyle = c.lvl <= state.level ? 'rgba(96,165,250,0.75)' : 'rgba(148,163,184,0.2)';
+        ctx.lineWidth = c.lvl <= state.level ? 3 : 1.5;
+        ctx.stroke();
+      });
+
+      stations.forEach(([name, x, y]) => {
+        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(x*W, y*H, 4.5, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(name, x*W, y*H + 17);
+      });
+
+      state.units.forEach(u => {
+        ctx.strokeStyle = u.def.color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(u.x*W, u.y*H, u.def.r*Math.min(W,H), 0, Math.PI*2); ctx.stroke();
+      });
+
+      state.trains.forEach(t => {
+        const col = t.damaged > 0 ? '#ef4444' : t.threat ? '#facc15' : t.stop ? '#22d3ee' : '#10b981';
+        ctx.fillStyle = col; ctx.fillRect(t.x*W-12, t.y*H-6, 24, 12);
+        ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(t.num, t.x*W, t.y*H - 12);
+      });
+
+      state.targets.forEach(tg => {
+        ctx.setLineDash([5, 5]); ctx.strokeStyle = tg.def.color; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(tg.x*W, tg.y*H); ctx.lineTo(tg.tx*W, tg.ty*H); ctx.stroke();
+        ctx.beginPath(); ctx.arc(tg.tx*W, tg.ty*H, tg.def.r*Math.min(W,H), 0, Math.PI*2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = tg.def.color; ctx.beginPath(); ctx.arc(tg.x*W, tg.y*H, 6, 0, Math.PI*2); ctx.fill();
+      });
+
+      state.impacts.forEach(imp => {
+        const a = 1 - imp.age / 1.3;
+        ctx.strokeStyle = imp.hit ? `rgba(239,68,68,${a})` : `rgba(16,185,129,${a})`;
+        ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(imp.x*W, imp.y*H, imp.r*Math.min(W,H)*(0.5+imp.age), 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = imp.hit ? '#ef4444' : '#10b981'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(imp.label, imp.x*W, imp.y*H - 14);
+      });
+
+      if (state.over) {
+        ctx.fillStyle = 'rgba(7,14,26,0.82)'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#ef4444'; ctx.font = 'bold 34px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('ЗМІНУ ЗАВЕРШЕНО', W/2, H/2 - 15);
+        ctx.fillStyle = '#facc15'; ctx.font = 'bold 20px monospace';
+        ctx.fillText(`РАХУНОК: ${Math.floor(state.score)} • РІВЕНЬ ${state.level}`, W/2, H/2 + 24);
+      }
+    }
+
+    function updateUi() {
+      document.getElementById('levelBadge').textContent = `РІВ. ${state.level}`;
+      document.getElementById('scoreEl').textContent = Math.floor(state.score);
+      document.getElementById('intText').textContent = `МЕРЕЖА ${state.integrity}%`;
+      const bar = document.getElementById('intBar');
+      bar.style.width = `${state.integrity}%`;
+      bar.style.background = state.integrity >= 60 ? '#10b981' : state.integrity >= 30 ? '#facc15' : '#ef4444';
+
+      const thCount = state.trains.filter(t => t.threat && !t.stop && t.damaged <= 0).length;
+      const stopAll = document.getElementById('stopThreatBtn');
+      stopAll.style.display = thCount > 0 ? 'inline-block' : 'none';
+      stopAll.textContent = `СТОП ЗАГРОЗА (${thCount})`;
+
+      const board = document.getElementById('board');
+      board.innerHTML = state.trains.map(t => `
+        <div class="train-row ${t.threat ? 'threat' : ''}">
+          <div class="train-meta">
+            <span class="train-num">${t.num} ${t.name}</span>
+            <span class="train-sub">${t.damaged > 0 ? 'ПРИЛІТ! РЕМОНТ' : t.stop ? 'СТОП' : 'РУХ ' + Math.round(t.speedFrac*140) + ' км/год'}</span>
+          </div>
+          <button class="${t.stop ? 'go' : 'stop'}" onclick="toggleTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>
+            ${t.damaged > 0 ? 'РЕМОНТ' : t.stop ? 'РУХ' : 'СТОП'}
+          </button>
+        </div>
+      `).join('');
+
+      document.getElementById('units').innerHTML = unitDefs.map(u => {
+        const cd = state.cooldowns[u.id];
+        return `<button class="unit-btn ${state.armed === u.id ? 'armed' : ''}" onclick="armUnit('${u.id}')" ${cd > 0 ? 'disabled' : ''}>
+          <span style="color:${u.color};font-size:12px;">${u.name}</span>
+          <span style="font-size:10px;color:#94a3b8;">${cd > 0 ? Math.ceil(cd) + 'с' : u.desc}</span>
+        </button>`;
+      }).join('');
+    }
+
+    window.toggleTrain = id => {
+      const tr = state.trains.find(t => t.id === id);
+      if (tr && tr.damaged <= 0) tr.stop = !tr.stop;
+    };
+    window.armUnit = id => { state.armed = state.armed === id ? null : id; };
+
+    canvas.addEventListener('click', e => {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
+      if (state.armed) {
+        const def = unitDefs.find(u => u.id === state.armed);
+        state.units.push({ def, x, y, rem: def.dur });
+        state.cooldowns[def.id] = def.cd;
+        if (def.id === 'REP') {
+          state.integrity = Math.min(100, state.integrity + 14);
+          state.trains.forEach(t => { if (Math.hypot(t.x - x, t.y - y) <= def.r) t.damaged = 0; });
+        }
+        state.armed = null;
+      } else {
+        const near = state.trains.find(t => Math.hypot(t.x - x, t.y - y) < 0.08);
+        if (near && near.damaged <= 0) near.stop = !near.stop;
+      }
+    });
+
+    document.getElementById('stopThreatBtn').onclick = () => {
+      state.trains.forEach(t => { if (t.threat && t.damaged <= 0) t.stop = true; });
+    };
+    document.getElementById('pauseBtn').onclick = () => { state.paused = !state.paused; };
+    document.getElementById('restartBtn').onclick = initGame;
+
+    function saveScore(score, lvl, saved) {
+      const list = JSON.parse(localStorage.getItem('uz_monitor_lb') || '[]');
+      list.push({ score, lvl, saved, date: new Date().toLocaleDateString('uk-UA') });
+      list.sort((a,b) => b.score - a.score);
+      localStorage.setItem('uz_monitor_lb', JSON.stringify(list.slice(0, 5)));
+      renderLeaderboard();
+    }
+    function renderLeaderboard() {
+      const list = JSON.parse(localStorage.getItem('uz_monitor_lb') || '[]');
+      document.getElementById('lbList').innerHTML = list.length
+        ? list.map((r, i) => `<div class="lb-row"><span>#${i+1} Рів.${r.lvl} (${r.saved} врят.)</span><span style="color:var(--gold)">${r.score}</span></div>`).join('')
+        : '<div style="color:var(--muted);">Зіграйте зміну для запису рекорду</div>';
+    }
+
+    initGame();
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      step(dt); draw(); updateUi();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

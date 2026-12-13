@@ -1,0 +1,290 @@
+package com.example.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DirectionsRailway
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.game.TrainState
+import com.example.game.TrainStatus
+import com.example.ui.theme.UzAlertRed
+import com.example.ui.theme.UzAlertRedContainer
+import com.example.ui.theme.UzAzurePrimary
+import com.example.ui.theme.UzGoldAmber
+import com.example.ui.theme.UzGoldContainer
+import com.example.ui.theme.UzNightBg
+import com.example.ui.theme.UzOutline
+import com.example.ui.theme.UzRadarCyan
+import com.example.ui.theme.UzSafeGreen
+import com.example.ui.theme.UzSafeGreenContainer
+import com.example.ui.theme.UzSurface
+import com.example.ui.theme.UzSurfaceHigh
+import com.example.ui.theme.UzSurfaceLow
+import com.example.ui.theme.UzTextPrimary
+import com.example.ui.theme.UzTextSecondary
+import java.util.Locale
+
+@Composable
+fun TrainDispatchBoard(
+    trains: List<TrainState>,
+    selectedTrainId: String?,
+    onSelectTrain: (String) -> Unit,
+    onToggleStop: (String) -> Unit,
+    onEmergencyStopThreatened: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val threatenedCount = trains.count { it.isThreatened && !it.commandedStop && it.status != TrainStatus.DAMAGED }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = UzSurfaceLow,
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, UzOutline, RoundedCornerShape(16.dp))
+            .testTag("train_dispatch_board"),
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DirectionsRailway,
+                        contentDescription = null,
+                        tint = UzGoldAmber,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "ТАБЛО ПОЇЗДІВ УЗ",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = UzGoldAmber,
+                    )
+                }
+
+                if (threatenedCount > 0) {
+                    Button(
+                        onClick = onEmergencyStopThreatened,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = UzAlertRed,
+                            contentColor = UzTextPrimary,
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .testTag("emergency_stop_all_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Warning,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = " СТОП ЗАГРОЗА ($threatenedCount)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "АКТИВНИХ: ${trains.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = UzRadarCyan,
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 178.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(trains, key = { it.id }) { train ->
+                    TrainBoardRow(
+                        train = train,
+                        isSelected = train.id == selectedTrainId,
+                        onSelect = { onSelectTrain(train.id) },
+                        onToggleStop = { onToggleStop(train.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainBoardRow(
+    train: TrainState,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onToggleStop: () -> Unit,
+) {
+    val rowBg = when {
+        train.status == TrainStatus.DAMAGED -> UzAlertRedContainer.copy(alpha = 0.65f)
+        train.isThreatened -> UzGoldContainer.copy(alpha = 0.55f)
+        isSelected -> UzSurfaceHigh
+        else -> UzSurface
+    }
+    val borderColor = when {
+        train.isThreatened -> UzAlertRed
+        isSelected -> UzAzurePrimary
+        else -> UzOutline.copy(alpha = 0.6f)
+    }
+
+    val statusColor = when {
+        train.status == TrainStatus.DAMAGED -> UzAlertRed
+        train.isThreatened -> UzGoldAmber
+        train.status == TrainStatus.STOPPED -> UzRadarCyan
+        train.status == TrainStatus.BRAKING -> UzGoldAmber
+        else -> UzSafeGreen
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(rowBg)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clickable { onSelect() }
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("train_board_row_${train.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // LED status indicator dot
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(statusColor)
+        )
+
+        // Train number + route
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = train.number,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = UzGoldAmber,
+                )
+                Text(
+                    text = train.routeName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = UzTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = train.status.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = statusColor,
+                )
+                Text(
+                    text = "${train.displayKmh} км/год",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UzTextSecondary,
+                )
+                if (train.isThreatened && train.threatEtaSec != null) {
+                    val eta = String.format(Locale.US, "%.1fс", train.threatEtaSec)
+                    Text(
+                        text = "ЦІЛЬ ~$eta",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = UzAlertRed,
+                    )
+                }
+            }
+        }
+
+        // Stop / Resume button (>= 48dp touch height)
+        val isStoppedOrBraking = train.commandedStop || train.status == TrainStatus.STOPPED || train.status == TrainStatus.BRAKING
+        val btnColor = when {
+            train.status == TrainStatus.DAMAGED -> UzSurfaceHigh
+            isStoppedOrBraking -> UzSafeGreenContainer
+            else -> UzAlertRedContainer
+        }
+        val btnContentColor = when {
+            train.status == TrainStatus.DAMAGED -> UzTextSecondary
+            isStoppedOrBraking -> UzSafeGreen
+            else -> UzAlertRed
+        }
+
+        Button(
+            onClick = onToggleStop,
+            enabled = train.status != TrainStatus.DAMAGED,
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = btnColor,
+                contentColor = btnContentColor,
+                disabledContainerColor = UzNightBg,
+                disabledContentColor = UzTextSecondary,
+            ),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .widthIn(min = 84.dp)
+                .testTag("train_stop_toggle_${train.id}"),
+        ) {
+            Icon(
+                imageVector = if (isStoppedOrBraking) Icons.Filled.PlayArrow else Icons.Filled.Stop,
+                contentDescription = if (isStoppedOrBraking) "Відновити рух" else "Зупинити поїзд",
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = when {
+                    train.status == TrainStatus.DAMAGED -> "РЕМОНТ"
+                    isStoppedOrBraking -> " РУХ"
+                    else -> " СТОП"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}

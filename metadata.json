@@ -1,0 +1,6 @@
+{
+  "name": "УЗ Монітор",
+  "description": "Тактична гра про моніторингову групу Укрзалізниці: відстеження повітряних цілей, диспетчерське табло поїздів та спецтехніка захисту колій.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
