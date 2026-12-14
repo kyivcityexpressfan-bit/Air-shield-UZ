@@ -187,6 +187,7 @@ fun GameScreen(
                     }
                 }
 
+                val isSandbox = state.difficulty == DifficultyLevel.SANDBOX
                 if (isWide) {
                     Row(
                         modifier = Modifier
@@ -220,6 +221,19 @@ fun GameScreen(
                                 onOpenSchedule = { showSchedule = true },
                                 modifier = Modifier.weight(1f),
                             )
+                            if (isSandbox) {
+                                SandboxControlBar(
+                                    armedTarget = state.armedSandboxTarget,
+                                    autoWaves = state.sandboxAutoWaves,
+                                    godMode = state.sandboxGodMode,
+                                    timeScale = state.sandboxTimeScale,
+                                    onArmTarget = viewModel::armSandboxTarget,
+                                    onToggleAutoWaves = viewModel::toggleSandboxAutoWaves,
+                                    onToggleGodMode = viewModel::toggleSandboxGodMode,
+                                    onCycleTimeScale = viewModel::cycleSandboxTimeScale,
+                                    onClearSky = viewModel::clearSandboxSky,
+                                )
+                            }
                             SpecialUnitsBar(
                                 coins = state.coins,
                                 placedPvoCount = state.placedPvo.size,
@@ -228,6 +242,7 @@ fun GameScreen(
                                 cooldowns = state.unitCooldowns,
                                 onArmPvo = viewModel::armPvo,
                                 onArmUnit = viewModel::armSpecialUnit,
+                                isSandbox = isSandbox,
                             )
                         }
                     }
@@ -242,6 +257,19 @@ fun GameScreen(
                             .weight(1f)
                             .fillMaxWidth(),
                     )
+                    if (isSandbox) {
+                        SandboxControlBar(
+                            armedTarget = state.armedSandboxTarget,
+                            autoWaves = state.sandboxAutoWaves,
+                            godMode = state.sandboxGodMode,
+                            timeScale = state.sandboxTimeScale,
+                            onArmTarget = viewModel::armSandboxTarget,
+                            onToggleAutoWaves = viewModel::toggleSandboxAutoWaves,
+                            onToggleGodMode = viewModel::toggleSandboxGodMode,
+                            onCycleTimeScale = viewModel::cycleSandboxTimeScale,
+                            onClearSky = viewModel::clearSandboxSky,
+                        )
+                    }
                     TrainDispatchBoard(
                         trains = state.trains,
                         selectedTrainId = state.selectedTrainId,
@@ -259,6 +287,7 @@ fun GameScreen(
                         cooldowns = state.unitCooldowns,
                         onArmPvo = viewModel::armPvo,
                         onArmUnit = viewModel::armSpecialUnit,
+                        isSandbox = isSandbox,
                     )
                 }
             }
@@ -296,8 +325,9 @@ fun GameScreen(
                             style = MaterialTheme.typography.titleLarge,
                             color = UzGoldAmber,
                         )
+                        val coinsLabel = if (state.difficulty == DifficultyLevel.SANDBOX) "∞" else "${state.coins}"
                         Text(
-                            text = "Хвиля ${state.wave} • ${state.difficulty.title} • ${state.coins} монет",
+                            text = "Хвиля ${state.wave} • ${state.difficulty.title} • $coinsLabel монет",
                             style = MaterialTheme.typography.bodyMedium,
                             color = UzTextSecondary,
                         )
@@ -392,6 +422,7 @@ private fun DifficultyPickerOverlay(
                         DifficultyLevel.EASY -> UzSafeGreen
                         DifficultyLevel.MEDIUM -> UzGoldAmber
                         DifficultyLevel.HARD -> UzAlertRed
+                        DifficultyLevel.SANDBOX -> UzRadarCyan
                     }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -462,11 +493,13 @@ private fun TopTacticalHud(
     }
     val isBreak = state.wavePhase == WavePhase.BREAK
 
+    val isSandbox = state.difficulty == DifficultyLevel.SANDBOX
     val (badgeText, badgeBg, badgeBorder, badgeFg) = when {
         isBreak -> Quad("ВІДБІЙ ${ceil(state.phaseRemainingSec).toInt()}с", UzSafeGreenContainer, UzSafeGreen, UzSafeGreen)
         state.alertLevel == AlertLevel.RED_MISSILE -> Quad("ЧЕРВОНА ≤70км", UzAlertRedContainer, UzAlertRed, UzAlertRed)
         state.alertLevel == AlertLevel.YELLOW_DRONE -> Quad("ЖОВТА ≤70км", UzGoldContainer, UzGoldAmber, UzGoldAmber)
         state.alertLevel == AlertLevel.EARLY_WARNING -> Quad("РАДАР +100км", UzRadarCyanContainer, UzRadarCyan, UzRadarCyan)
+        isSandbox -> Quad("ПІСОЧНИЦЯ", UzRadarCyanContainer, UzRadarCyan, UzRadarCyan)
         else -> Quad("ХВ.${state.wave} • ТИХО", UzSafeGreenContainer, UzSafeGreen, UzSafeGreen)
     }
 
@@ -526,7 +559,7 @@ private fun TopTacticalHud(
                                     modifier = Modifier.size(15.dp),
                                 )
                                 Text(
-                                    text = "${state.coins}",
+                                    text = if (isSandbox) "∞" else "${state.coins}",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = UzGoldAmber,
                                     fontWeight = FontWeight.Bold,

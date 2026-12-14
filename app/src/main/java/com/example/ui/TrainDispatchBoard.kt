@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -77,13 +78,6 @@ fun TrainDispatchBoard(
 ) {
     val threatenedCount = trains.count {
         it.isThreatened && !it.commandedStop && it.status != TrainStatus.STOPPED && it.status != TrainStatus.AT_STATION && it.status != TrainStatus.DAMAGED
-    }
-    val sortedTrains = remember(trains) {
-        trains.sortedWith(
-            compareByDescending<TrainState> { it.isThreatened }
-                .thenByDescending { it.status == TrainStatus.DAMAGED }
-                .thenByDescending { it.isEvacuating }
-        )
     }
 
     Surface(
@@ -184,7 +178,8 @@ fun TrainDispatchBoard(
                     .heightIn(max = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(sortedTrains, key = { it.id }) { train ->
+                // Fixed corridor order so stop/boost buttons NEVER jump under the user's finger
+                items(trains, key = { it.id }) { train ->
                     TrainBoardRow(
                         train = train,
                         isSelected = train.id == selectedTrainId,
@@ -252,7 +247,12 @@ private fun TrainBoardRow(
                 .background(statusColor)
         )
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -267,12 +267,14 @@ private fun TrainBoardRow(
                         text = train.category.badge,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isElektrycka) UzRadarCyan else UzAzureLight,
+                        maxLines = 1,
                     )
                 }
                 Text(
                     text = train.number,
                     style = MaterialTheme.typography.labelLarge,
                     color = UzGoldAmber,
+                    maxLines = 1,
                 )
                 Text(
                     text = train.routeName,
@@ -318,6 +320,8 @@ private fun TrainBoardRow(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (train.isEvacuating) UzSafeGreen else UzTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Row(
@@ -334,21 +338,23 @@ private fun TrainBoardRow(
                         text = if (train.delayMinutesRounded > 0) "+${train.delayMinutesRounded}хв" else "Вчасно",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (train.delayMinutesRounded > 0) UzGoldAmber else UzSafeGreen,
+                        maxLines = 1,
                     )
                 }
                 if (train.isThreatened && train.threatEtaSec != null) {
                     val eta = String.format(Locale.US, "%.0fс", train.threatEtaSec)
                     Text(
-                        text = "~$eta",
+                        text = "⚠~$eta",
                         style = MaterialTheme.typography.labelSmall,
                         color = UzAlertRed,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
                     )
                 }
             }
         }
 
-        // Boost / Acceleration Command button
+        // Fixed-width Boost / Acceleration button
         Button(
             onClick = onToggleBoost,
             enabled = train.status != TrainStatus.DAMAGED,
@@ -359,10 +365,10 @@ private fun TrainBoardRow(
                 disabledContainerColor = UzNightBg,
                 disabledContentColor = UzTextSecondary,
             ),
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .widthIn(min = 44.dp)
+                .width(44.dp)
                 .testTag("train_boost_toggle_${train.id}"),
         ) {
             Icon(
@@ -384,6 +390,7 @@ private fun TrainBoardRow(
             else -> UzAlertRed
         }
 
+        // Fixed-width Stop / Go button so layout stays 100% locked
         Button(
             onClick = onToggleStop,
             enabled = train.status != TrainStatus.DAMAGED,
@@ -394,10 +401,10 @@ private fun TrainBoardRow(
                 disabledContainerColor = UzNightBg,
                 disabledContentColor = UzTextSecondary,
             ),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .widthIn(min = 66.dp)
+                .width(76.dp)
                 .testTag("train_stop_toggle_${train.id}"),
         ) {
             Icon(
@@ -413,6 +420,8 @@ private fun TrainBoardRow(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

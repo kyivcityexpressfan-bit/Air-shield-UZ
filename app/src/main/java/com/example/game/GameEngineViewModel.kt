@@ -58,6 +58,7 @@ class GameEngineViewModel(
         val activeInfra = UkraineRailMap.infrastructure
             .filter { it.minDifficulty.ordinal <= difficulty.ordinal }
             .map { it.copy(hp = it.maxHp, repairTimerSec = 0f) }
+        val isSandbox = difficulty == DifficultyLevel.SANDBOX
         val wave1Spawns = waveSpawnCount(wave = 1, difficulty = difficulty)
         val wave1RailBudget = railStrikeBudgetForWave(wave = 1, maxSpawns = wave1Spawns)
 
@@ -68,19 +69,27 @@ class GameEngineViewModel(
             wavePhase = WavePhase.ALERT,
             alertLevel = AlertLevel.CALM,
             phaseRemainingSec = 0f,
-            remainingWaveSpawns = wave1Spawns,
+            remainingWaveSpawns = if (isSandbox) 0 else wave1Spawns,
             railTargetsBudgetRemaining = wave1RailBudget,
             gameTimeMinutes = startClock,
             score = 0,
-            coins = STARTING_COINS,
-            totalCoinsEarned = STARTING_COINS,
+            coins = if (isSandbox) SANDBOX_COINS else STARTING_COINS,
+            totalCoinsEarned = if (isSandbox) 0 else STARTING_COINS,
             networkIntegrity = 100,
             trains = initialTrains,
             cities = activeCities,
             cityTrafficDots = trafficDots,
             infrastructure = activeInfra,
             selectedTrainId = initialTrains.firstOrNull()?.id,
-            waveBanner = "ХВИЛЯ 1 • РАДАР +100 КМ • ЗАГРОЗА МІСТАМ І КОЛІЯМ",
+            armedSandboxTarget = null,
+            sandboxAutoWaves = false,
+            sandboxGodMode = true,
+            sandboxTimeScale = 1f,
+            waveBanner = if (isSandbox) {
+                "ПІСОЧНИЦЯ • БЕЗЛІМІТ ППО І СПЕЦТЕХНІКИ • ОБЕРІТЬ ЦІЛЬ ЗНИЗУ ДЛЯ ЗАПУСКУ"
+            } else {
+                "ХВИЛЯ 1 • РАДАР +100 КМ • ЗАГРОЗА МІСТАМ І КОЛІЯМ"
+            },
             cameraCenterX = 0.5f,
             cameraCenterY = 0.46f,
         )
@@ -219,24 +228,96 @@ class GameEngineViewModel(
     fun armSpecialUnit(unit: SpecialUnitType) {
         _uiState.update { state ->
             val cd = state.unitCooldowns[unit] ?: 0f
-            if (cd > 0f) return@update state
+            if (cd > 0f && state.difficulty != DifficultyLevel.SANDBOX) return@update state
             val nextArmed = if (state.armedUnit == unit) null else unit
-            state.copy(armedUnit = nextArmed, armedPvo = null)
+            state.copy(armedUnit = nextArmed, armedPvo = null, armedSandboxTarget = null)
         }
     }
 
     fun armPvo(pvo: PvoDefenseType) {
         _uiState.update { state ->
-            if (state.coins < pvo.costCoins) {
+            val isSandbox = state.difficulty == DifficultyLevel.SANDBOX
+            if (!isSandbox && state.coins < pvo.costCoins) {
                 alertBannerTimerSec = 2.0f
                 return@update state.copy(
                     armedPvo = null,
                     armedUnit = null,
+                    armedSandboxTarget = null,
                     alertBanner = "Потрібно ${pvo.costCoins} монет (у вас ${state.coins})",
                 )
             }
             val nextArmed = if (state.armedPvo == pvo) null else pvo
-            state.copy(armedPvo = nextArmed, armedUnit = null)
+            state.copy(armedPvo = nextArmed, armedUnit = null, armedSandboxTarget = null)
+        }
+    }
+
+    fun armSandboxTarget(targetType: TargetType) {
+        _uiState.update { state ->
+            if (state.difficulty != DifficultyLevel.SANDBOX) return@update state
+            val nextArmed = if (state.armedSandboxTarget == targetType) null else targetType
+            state.copy(armedSandboxTarget = nextArmed, armedPvo = null, armedUnit = null)
+        }
+    }
+
+    fun toggleSandboxAutoWaves() {
+        _uiState.update { state ->
+            if (state.difficulty != DifficultyLevel.SANDBOX) return@update state
+            val nextAuto = !state.sandboxAutoWaves
+            waveBannerTimerSec = 2.8f
+            if (nextAuto) {
+                val spawns = waveSpawnCount(state.wave, DifficultyLevel.SANDBOX)
+                state.copy(
+                    sandboxAutoWaves = true,
+                    wavePhase = WavePhase.ALERT,
+                    remainingWaveSpawns = if (state.remainingWaveSpawns > 0) state.remainingWaveSpawns else spawns,
+                    railTargetsBudgetRemaining = railStrikeBudgetForWave(state.wave, spawns),
+                    waveBanner = "ПІСОЧНИЦЯ • АВТОХВИЛІ УВІМКНЕНО",
+                )
+            } else {
+                state.copy(
+                    sandboxAutoWaves = false,
+                    remainingWaveSpawns = 0,
+                    waveBanner = "ПІСОЧНИЦЯ • АВТОХВИЛІ ВИМКНЕНО (РУЧНИЙ РЕЖИМ)",
+                )
+            }
+        }
+    }
+
+    fun toggleSandboxGodMode() {
+        _uiState.update { state ->
+            if (state.difficulty != DifficultyLevel.SANDBOX) return@update state
+            val nextGod = !state.sandboxGodMode
+            state.copy(
+                sandboxGodMode = nextGod,
+                networkIntegrity = if (nextGod) 100 else state.networkIntegrity,
+            )
+        }
+    }
+
+    fun cycleSandboxTimeScale() {
+        _uiState.update { state ->
+            if (state.difficulty != DifficultyLevel.SANDBOX) return@update state
+            val nextScale = when {
+                state.sandboxTimeScale < 1.5f -> 2f
+                state.sandboxTimeScale < 3.0f -> 4f
+                else -> 1f
+            }
+            state.copy(sandboxTimeScale = nextScale)
+        }
+    }
+
+    fun clearSandboxSky() {
+        _uiState.update { state ->
+            if (state.difficulty != DifficultyLevel.SANDBOX) return@update state
+            alertBannerTimerSec = 2.0f
+            state.copy(
+                targets = emptyList(),
+                impacts = emptyList(),
+                beams = emptyList(),
+                remainingWaveSpawns = 0,
+                alertLevel = AlertLevel.CALM,
+                alertBanner = "ПІСОЧНИЦЯ • НЕБО ОЧИЩЕНО",
+            )
         }
     }
 
@@ -250,6 +331,10 @@ class GameEngineViewModel(
         }
         if (state.armedUnit != null) {
             deploySpecialUnitAt(mapX, mapY)
+            return
+        }
+        if (state.difficulty == DifficultyLevel.SANDBOX && state.armedSandboxTarget != null) {
+            spawnManualSandboxTargetAt(state.armedSandboxTarget, mapX, mapY)
             return
         }
 
@@ -268,10 +353,82 @@ class GameEngineViewModel(
         }
     }
 
+    private fun spawnManualSandboxTargetAt(type: TargetType, mapX: Float, mapY: Float) {
+        val state = _uiState.value
+        val edgeRoll = Random.nextFloat()
+        val spawnPos = when {
+            edgeRoll < 0.44f -> Offset(Random.nextFloat().coerceIn(-0.04f, 1.06f), -0.15f)
+            edgeRoll < 0.80f -> Offset(1.16f, Random.nextFloat().coerceIn(-0.04f, 0.96f))
+            else -> Offset(Random.nextFloat().coerceIn(0.28f, 1.08f), 1.15f)
+        }
+        val speed = type.baseSpeed * state.difficulty.targetSpeedMultiplier
+
+        val nearTrain = state.trains.minByOrNull { hypot(it.x - mapX, it.y - mapY) }
+            ?.takeIf { hypot(it.x - mapX, it.y - mapY) <= 0.07f }
+        val nearInfra = if (nearTrain == null) {
+            state.infrastructure.minByOrNull { hypot(it.x - mapX, it.y - mapY) }
+                ?.takeIf { hypot(it.x - mapX, it.y - mapY) <= 0.06f }
+        } else null
+        val nearCity = if (nearTrain == null && nearInfra == null) {
+            state.cities.filter { !it.settlement.isVillage }
+                .minByOrNull { hypot(it.settlement.x - mapX, it.settlement.y - mapY) }
+                ?.takeIf { hypot(it.settlement.x - mapX, it.settlement.y - mapY) <= 0.06f }
+        } else null
+
+        val tx: Float
+        val ty: Float
+        val aimKind: TargetAimKind
+        when {
+            nearTrain != null -> {
+                tx = nearTrain.x
+                ty = nearTrain.y
+                aimKind = TargetAimKind.TRAIN
+            }
+            nearInfra != null -> {
+                tx = nearInfra.x
+                ty = nearInfra.y
+                aimKind = TargetAimKind.INFRASTRUCTURE
+            }
+            nearCity != null -> {
+                tx = nearCity.settlement.x
+                ty = nearCity.settlement.y
+                aimKind = TargetAimKind.CITY
+            }
+            else -> {
+                tx = mapX.coerceIn(-0.04f, 1.04f)
+                ty = mapY.coerceIn(-0.04f, 1.04f)
+                aimKind = TargetAimKind.TRANSIT
+            }
+        }
+
+        val dx = tx - spawnPos.x
+        val dy = ty - spawnPos.y
+        val dist = hypot(dx, dy).coerceAtLeast(0.05f)
+        val newTarget = AerialTarget(
+            id = nextEntityId++,
+            type = type,
+            aimKind = aimKind,
+            x = spawnPos.x,
+            y = spawnPos.y,
+            vx = (dx / dist) * speed,
+            vy = (dy / dist) * speed,
+            targetX = tx,
+            targetY = ty,
+            targetTrainId = nearTrain?.id,
+            targetCityId = nearCity?.settlement?.id,
+            targetInfraId = nearInfra?.id,
+            distanceKm = dist * UkraineRailMap.KM_PER_UNIT,
+            hp = type.maxHp,
+            maxHp = type.maxHp,
+        )
+        _uiState.update { it.copy(targets = it.targets + newTarget) }
+    }
+
     private fun placePermanentPvoAt(mapX: Float, mapY: Float) {
         val state = _uiState.value
         val pvoType = state.armedPvo ?: return
-        if (state.coins < pvoType.costCoins) {
+        val isSandbox = state.difficulty == DifficultyLevel.SANDBOX
+        if (!isSandbox && state.coins < pvoType.costCoins) {
             _uiState.update {
                 it.copy(
                     armedPvo = null,
@@ -291,7 +448,7 @@ class GameEngineViewModel(
         )
         alertBannerTimerSec = 2.4f
         _uiState.value = state.copy(
-            coins = state.coins - pvoType.costCoins,
+            coins = if (isSandbox) SANDBOX_COINS else state.coins - pvoType.costCoins,
             placedPvo = state.placedPvo + newPvo,
             armedPvo = null,
             alertBanner = "Розгорнуто постійне ППО: ${pvoType.shortName}",
@@ -374,7 +531,7 @@ class GameEngineViewModel(
         }
 
         val nextCooldowns = state.unitCooldowns.toMutableMap().apply {
-            this[armed] = armed.cooldownSec
+            this[armed] = if (state.difficulty == DifficultyLevel.SANDBOX) 0f else armed.cooldownSec
         }
 
         alertBannerTimerSec = 2.4f
@@ -390,9 +547,11 @@ class GameEngineViewModel(
         )
     }
 
-    private fun stepSimulation(dt: Float) {
+    private fun stepSimulation(rawDt: Float) {
         val state = _uiState.value
         val difficulty = state.difficulty
+        val isSandbox = difficulty == DifficultyLevel.SANDBOX
+        val dt = if (isSandbox) rawDt * state.sandboxTimeScale else rawDt
 
         elapsedAccumulatorSec += dt
         // 1 real second = 1 in-game minute (cleanly aligns 10-min terminus & 1-3 min station stops)
@@ -583,54 +742,56 @@ class GameEngineViewModel(
         var integrity = state.networkIntegrity
         val spawnedTargets = mutableListOf<AerialTarget>()
 
-        when (wavePhase) {
-            WavePhase.ALERT -> {
-                if (remainingWaveSpawns > 0) {
-                    spawnTimerSec -= dt
-                    if (spawnTimerSec <= 0f && trains.isNotEmpty()) {
-                        val (target, usedRailBudget) = spawnAerialTarget(
-                            wave = currentWave,
-                            difficulty = difficulty,
-                            trains = trains,
-                            cities = state.cities,
-                            infrastructure = state.infrastructure,
-                            remainingSpawns = remainingWaveSpawns,
-                            railBudgetRemaining = railBudget,
-                        )
-                        spawnedTargets.add(target)
-                        if (usedRailBudget) railBudget = (railBudget - 1).coerceAtLeast(0)
-                        remainingWaveSpawns--
-                        val baseInterval = when (difficulty) {
-                            DifficultyLevel.EASY -> (3.3f - (currentWave - 1) * 0.20f).coerceAtLeast(1.75f)
-                            DifficultyLevel.MEDIUM -> (2.7f - (currentWave - 1) * 0.18f).coerceAtLeast(1.35f)
-                            DifficultyLevel.HARD -> (2.1f - (currentWave - 1) * 0.16f).coerceAtLeast(1.05f)
+        if (!isSandbox || state.sandboxAutoWaves) {
+            when (wavePhase) {
+                WavePhase.ALERT -> {
+                    if (remainingWaveSpawns > 0) {
+                        spawnTimerSec -= dt
+                        if (spawnTimerSec <= 0f && trains.isNotEmpty()) {
+                            val (target, usedRailBudget) = spawnAerialTarget(
+                                wave = currentWave,
+                                difficulty = difficulty,
+                                trains = trains,
+                                cities = state.cities,
+                                infrastructure = state.infrastructure,
+                                remainingSpawns = remainingWaveSpawns,
+                                railBudgetRemaining = railBudget,
+                            )
+                            spawnedTargets.add(target)
+                            if (usedRailBudget) railBudget = (railBudget - 1).coerceAtLeast(0)
+                            remainingWaveSpawns--
+                            val baseInterval = when (difficulty) {
+                                DifficultyLevel.EASY -> (3.3f - (currentWave - 1) * 0.20f).coerceAtLeast(1.75f)
+                                DifficultyLevel.MEDIUM -> (2.7f - (currentWave - 1) * 0.18f).coerceAtLeast(1.35f)
+                                DifficultyLevel.HARD, DifficultyLevel.SANDBOX -> (2.1f - (currentWave - 1) * 0.16f).coerceAtLeast(1.05f)
+                            }
+                            spawnTimerSec = baseInterval * (0.85f + Random.nextFloat() * 0.35f)
                         }
-                        spawnTimerSec = baseInterval * (0.85f + Random.nextFloat() * 0.35f)
+                    } else if (state.targets.isEmpty() && spawnedTargets.isEmpty()) {
+                        wavePhase = WavePhase.BREAK
+                        phaseRemainingSec = BREAK_DURATION_SEC
+                        bonusScore += currentWave * 150
+                        earnedCoins += 45 + currentWave * 15
+                        integrity = (integrity + 8).coerceAtMost(100)
+                        waveBanner = "ВІДБІЙ! Перерва 15 с • +${45 + currentWave * 15} монет на ППО"
+                        waveBannerTimerSec = 3.5f
                     }
-                } else if (state.targets.isEmpty() && spawnedTargets.isEmpty()) {
-                    wavePhase = WavePhase.BREAK
-                    phaseRemainingSec = BREAK_DURATION_SEC
-                    bonusScore += currentWave * 150
-                    earnedCoins += 45 + currentWave * 15
-                    integrity = (integrity + 8).coerceAtMost(100)
-                    waveBanner = "ВІДБІЙ! Перерва 15 с • +${45 + currentWave * 15} монет на ППО"
-                    waveBannerTimerSec = 3.5f
                 }
-            }
-            WavePhase.BREAK -> {
-                phaseRemainingSec = (phaseRemainingSec - dt).coerceAtLeast(0f)
-                if (phaseRemainingSec <= 0f) {
-                    currentWave++
-                    wavePhase = WavePhase.ALERT
-                    remainingWaveSpawns = waveSpawnCount(currentWave, difficulty)
-                    railBudget = railStrikeBudgetForWave(currentWave, remainingWaveSpawns)
-                    spawnTimerSec = 1.2f
-                    waveBanner = when (currentWave) {
-                        2 -> "ХВИЛЯ 2 • БПЛА ТА РЕАКТИВНІ ПО МІСТАХ І ЖД"
-                        3 -> "ХВИЛЯ 3 • РАКЕТИ Й ДРОНИ НА МІСТА (1-3 НА ЖД)"
-                        else -> "ХВИЛЯ $currentWave • МАСОВАНА АТАКА ПО МІСТАХ І ЖД"
+                WavePhase.BREAK -> {
+                    phaseRemainingSec = (phaseRemainingSec - dt).coerceAtLeast(0f)
+                    if (phaseRemainingSec <= 0f) {
+                        currentWave++
+                        wavePhase = WavePhase.ALERT
+                        remainingWaveSpawns = waveSpawnCount(currentWave, difficulty)
+                        railBudget = railStrikeBudgetForWave(currentWave, remainingWaveSpawns)
+                        spawnTimerSec = 1.2f
+                        waveBanner = when (currentWave) {
+                            2 -> "ХВИЛЯ 2 • БПЛА ТА РЕАКТИВНІ ПО МІСТАХ І ЖД"
+                            3 -> "ХВИЛЯ 3 • РАКЕТИ Й ДРОНИ НА МІСТА (1-3 НА ЖД)"
+                            else -> "ХВИЛЯ $currentWave • МАСОВАНА АТАКА ПО МІСТАХ І ЖД"
+                        }
+                        waveBannerTimerSec = 3.5f
                     }
-                    waveBannerTimerSec = 3.5f
                 }
             }
         }
@@ -1198,6 +1359,10 @@ class GameEngineViewModel(
             if (nextAge >= beam.maxAgeSec) null else beam.copy(ageSec = nextAge)
         }
 
+        if (isSandbox && state.sandboxGodMode) {
+            integrity = 100
+        }
+
         val totalScore = state.score + passivePts + bonusScore + actionScore
         val totalSaved = state.trainsSaved + savedDelta
         val totalPassengersSaved = state.passengersSaved + savedPassengersDelta
@@ -1215,8 +1380,8 @@ class GameEngineViewModel(
             railTargetsBudgetRemaining = railBudget,
             gameTimeMinutes = nextGameTimeMinutes,
             score = totalScore,
-            coins = state.coins + earnedCoins,
-            totalCoinsEarned = state.totalCoinsEarned + earnedCoins,
+            coins = if (isSandbox) SANDBOX_COINS else state.coins + earnedCoins,
+            totalCoinsEarned = if (isSandbox) 0 else state.totalCoinsEarned + earnedCoins,
             networkIntegrity = integrity,
             trainsSaved = totalSaved,
             passengersSaved = totalPassengersSaved,
@@ -1240,7 +1405,7 @@ class GameEngineViewModel(
             screenShake = shake,
         )
 
-        if (gameOver && !state.isGameOver) {
+        if (gameOver && !state.isGameOver && !isSandbox) {
             persistShiftResult(
                 difficultyTitle = difficulty.title,
                 score = totalScore,
@@ -1521,7 +1686,7 @@ class GameEngineViewModel(
         val base = when (difficulty) {
             DifficultyLevel.EASY -> 5
             DifficultyLevel.MEDIUM -> 7
-            DifficultyLevel.HARD -> 10
+            DifficultyLevel.HARD, DifficultyLevel.SANDBOX -> 10
         }
         return base + (wave - 1) * 2
     }
@@ -1641,5 +1806,6 @@ class GameEngineViewModel(
     companion object {
         const val BREAK_DURATION_SEC = 15f
         const val STARTING_COINS = 120
+        const val SANDBOX_COINS = 99999
     }
 }

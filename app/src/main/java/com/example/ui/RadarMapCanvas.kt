@@ -170,6 +170,7 @@ fun RadarMapCanvas(
 
     val viewScale = state.difficulty.mapScale / BASE_WORLD_SPAN
     val borderColor = when {
+        state.armedSandboxTarget != null -> UzDroneOrange
         state.armedPvo != null || state.armedUnit != null -> UzGoldAmber
         state.alertLevel == AlertLevel.RED_MISSILE -> UzAlertRed
         state.alertLevel == AlertLevel.YELLOW_DRONE -> UzGoldAmber
@@ -506,7 +507,8 @@ fun RadarMapCanvas(
 
         // Placement prompt banner
         val activePlacementText = when {
-            state.armedPvo != null -> "НАТИСНІТЬ НА МАПІ: ПОСТАВИТИ ${state.armedPvo.shortName} (${state.armedPvo.costCoins}🪙)"
+            state.armedSandboxTarget != null -> "НАТИСНІТЬ НА МАПІ: ЗАПУСТИТИ ${state.armedSandboxTarget.title.uppercase()}"
+            state.armedPvo != null -> "НАТИСНІТЬ НА МАПІ: ПОСТАВИТИ ${state.armedPvo.shortName}"
             state.armedUnit != null -> "НАТИСНІТЬ НА МАПІ: ${state.armedUnit.shortName}"
             else -> null
         }

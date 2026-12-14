@@ -168,6 +168,19 @@ fun GuideDialog(onDismiss: () -> Unit) {
                         desc = unit.description,
                     )
                 }
+
+                HorizontalDivider(color = UzOutline)
+
+                Text(
+                    text = "РЕЖИМ «ПІСОЧНИЦЯ»",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = UzRadarCyan,
+                )
+                GuideItemRow(
+                    dotColor = UzRadarCyan,
+                    title = "Вільне тестування ППО та поїздів",
+                    desc = "Усі 15 поїздів, безліміт монет на ППО та миттєва спецтехніка. Обирайте +БПЛА, +Реакт. чи +Ракета і натискайте на мапу для запуску цілей, вмикайте автохвилі, щит 100% або прискорення часу x1/x2/x4.",
+                )
             }
         },
         confirmButton = {

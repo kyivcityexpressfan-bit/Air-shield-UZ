@@ -92,14 +92,36 @@
       align-items: center;
       gap: 8px;
       cursor: pointer;
+      min-height: 52px;
     }
     .train-row.threat { border-color: var(--red); background: rgba(239, 68, 68, 0.14); }
-    .train-meta { display: flex; flex-direction: column; gap: 2px; }
-    .train-num { font-family: monospace; color: var(--gold); font-weight: 700; font-size: 12px; display:flex; align-items:center; gap:5px; }
-    .cat-tag { font-size: 10px; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
+    .train-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .train-num { font-family: monospace; color: var(--gold); font-weight: 700; font-size: 12px; display:flex; align-items:center; gap:5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cat-tag { font-size: 10px; padding: 1px 4px; border-radius: 4px; font-weight: 700; flex-shrink: 0; }
     .cat-tag.el { background: rgba(34,211,238,0.18); color: var(--cyan); }
     .cat-tag.ex { background: rgba(59,130,246,0.22); color: #93c5fd; }
-    .train-sub { font-size: 11px; color: var(--muted); font-family: monospace; }
+    .train-sub { font-size: 11px; color: var(--muted); font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .train-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .btn-boost { min-width: 34px; width: 34px; padding: 6px 0; text-align: center; }
+    .btn-stop { min-width: 64px; width: 64px; padding: 6px 0; text-align: center; white-space: nowrap; }
+    .sb-bar {
+      display: none;
+      flex-wrap: wrap;
+      gap: 5px;
+      background: var(--surface);
+      border: 1px solid rgba(34,211,238,0.55);
+      border-radius: 10px;
+      padding: 6px;
+    }
+    .sb-btn {
+      font-size: 11px;
+      padding: 5px 8px;
+      background: var(--surface-low);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+    }
+    .sb-btn.active { border-color: var(--gold); color: var(--gold); background: rgba(250,204,21,0.15); }
     button {
       border: none;
       border-radius: 9px;
@@ -183,6 +205,16 @@
         </div>
         <div class="board-list" id="board"></div>
 
+        <div class="sb-bar" id="sandboxBar">
+          <button class="sb-btn" id="sbUav" onclick="armSandboxTarget('UAV')">+БПЛА</button>
+          <button class="sb-btn" id="sbJet" onclick="armSandboxTarget('JET')">+Реакт.</button>
+          <button class="sb-btn" id="sbMsl" onclick="armSandboxTarget('MISSILE')">+Ракета</button>
+          <button class="sb-btn" id="sbWaves" onclick="toggleSandboxWaves()">Хвилі: ВИМК</button>
+          <button class="sb-btn active" id="sbGod" onclick="toggleSandboxGod()">Щит 100%</button>
+          <button class="sb-btn" id="sbSpeed" onclick="cycleSandboxSpeed()">x1</button>
+          <button class="sb-btn" onclick="clearSandboxSky()">Чисте небо</button>
+        </div>
+
         <div class="panel-title">
           <span>ПОСТІЙНЕ ППО ЗА МОНЕТКИ 🪙 (СТОЇТЬ ПОСТІЙНО)</span>
         </div>
@@ -230,6 +262,13 @@
         </div>
         <span style="color:var(--red);font-family:monospace;font-weight:800;">СТАРТ</span>
       </div>
+      <div class="diff-card" style="border-color:rgba(34,211,238,0.7);" onclick="chooseDifficulty('SANDBOX')">
+        <div>
+          <div style="color:var(--cyan);font-weight:800;font-family:monospace;">ПІСОЧНИЦЯ</div>
+          <div style="font-size:12px;color:var(--text);">Вільний режим • 15 поїздів, безліміт монет, ручний спавн цілей</div>
+        </div>
+        <span style="color:var(--cyan);font-family:monospace;font-weight:800;">СТАРТ</span>
+      </div>
     </div>
   </div>
 
@@ -256,6 +295,7 @@
       EASY: { title: 'Легкий', scale: 1.0, maxTrains: 4, spdMult: 0.85, scoreMult: 1.0, baseSpawns: 5 },
       MEDIUM: { title: 'Середній', scale: 1.6, maxTrains: 9, spdMult: 1.0, scoreMult: 1.3, baseSpawns: 7 },
       HARD: { title: 'Складний', scale: 2.3, maxTrains: 15, spdMult: 1.15, scoreMult: 1.75, baseSpawns: 10 },
+      SANDBOX: { title: 'Пісочниця', scale: 1.0, maxTrains: 15, spdMult: 1.0, scoreMult: 0, baseSpawns: 8 },
     };
     const dnipro = [[0.51,0.11],[0.50,0.24],[0.57,0.35],[0.63,0.44],[0.74,0.52],[0.79,0.70],[0.66,0.79],[0.56,0.84]];
     const border = [[0.09,0.22],[0.24,0.14],[0.45,0.10],[0.67,0.10],[0.86,0.16],[0.94,0.34],[0.91,0.54],[0.85,0.73],[0.71,0.87],[0.58,0.90],[0.49,0.85],[0.36,0.75],[0.22,0.62],[0.10,0.48],[0.07,0.32]];
@@ -363,18 +403,21 @@
       document.getElementById('diffModal').style.display = 'none';
       const d = DIFFS[key];
       const rank = key === 'EASY' ? 0 : key === 'MEDIUM' ? 1 : 2;
+      const isSandbox = key === 'SANDBOX';
       const cities = settlements.filter(s => s.min <= rank).map(s => ({ ...s, lights:1, act:1, status:'Активне життя', dmgT:0 }));
       const dots = [];
       cities.filter(c => !c.v).forEach((c, idx) => {
         for (let i=0;i<3;i++) dots.push({ cid:c.id, ang:i*2.1+idx, spd:(1.1+i*0.3)*(i%2?-1:1), r:0.015+(i%2)*0.008, tram:i===0 });
       });
       state = {
-        diffKey:key, diffRank:rank, diff:d,
-        wave:1, phase:'ALERT', alertLevel:'CALM', breakTimer:0, remSpawns:d.baseSpawns,
+        diffKey:key, diffRank:rank, diff:d, isSandbox,
+        wave:1, phase:'ALERT', alertLevel:'CALM', breakTimer:0, remSpawns:isSandbox ? 0 : d.baseSpawns,
         railBudget: Math.min(d.baseSpawns, 1 + Math.floor(Math.random()*2)),
         gameTimeMin: 480,
-        spawnTimer:1.4, score:0, coins:120, coinAcc:0, integrity:100, saved:0, paxSaved:0, hits:0,
-        paused:false, over:false, armed:null, armedPvo:null, camX:0.5, camY:0.46,
+        spawnTimer:1.4, score:0, coins:isSandbox ? 99999 : 120, coinAcc:0, integrity:100, saved:0, paxSaved:0, hits:0,
+        paused:false, over:false, armed:null, armedPvo:null, armedSandbox:null,
+        sbWaves:false, sbGod:true, sbSpeed:1,
+        camX:0.5, camY:0.46,
         cooldowns:{ EW:0, AA:0, ARM:0, REP:0 },
         trains: corridors.filter(c => c.min <= rank).slice(0, d.maxTrains).map((c, idx) => {
           const prog = idx === 0 ? 0 : ((idx * 0.23) + 0.16) % 0.78 + 0.11;
@@ -395,7 +438,9 @@
       };
       document.getElementById('diffSub').textContent = `${d.title} • Мапа ${d.scale}x • ${state.trains.length} поїздів`;
       document.getElementById('centerCamBtn').style.display = d.scale > 1.01 ? 'block' : 'none';
+      document.getElementById('sandboxBar').style.display = isSandbox ? 'flex' : 'none';
       document.getElementById('cityPill').style.display = 'none';
+      lastBoardHtml = '';
       renderLeaderboard();
     };
 
@@ -441,8 +486,9 @@
       state.repairTrains.push({ cid:train.id, pts:train.pts, startP, targetP:train.prog, curP:startP, phase:'GO', workT:4.5, x, y });
     }
 
-    function step(dt) {
+    function step(rawDt) {
       if (state.paused || state.over || !state.diff) return;
+      const dt = state.isSandbox ? rawDt * (state.sbSpeed || 1) : rawDt;
       state.gameTimeMin = (state.gameTimeMin + dt) % 1440;
       for (const k in state.cooldowns) state.cooldowns[k] = Math.max(0, state.cooldowns[k] - dt);
 
@@ -488,28 +534,33 @@
         t.evacNow = false;
       });
 
-      state.coinAcc += (movingCnt * 0.8 + state.cities.filter(c => !c.v && c.dmgT <= 0).length * 0.22) * dt;
-      if (state.coinAcc >= 1) { const add = Math.floor(state.coinAcc); state.coins += add; state.coinAcc -= add; }
+      if (state.isSandbox) { state.coins = 99999; }
+      else {
+        state.coinAcc += (movingCnt * 0.8 + state.cities.filter(c => !c.v && c.dmgT <= 0).length * 0.22) * dt;
+        if (state.coinAcc >= 1) { const add = Math.floor(state.coinAcc); state.coins += add; state.coinAcc -= add; }
+      }
 
-      if (state.phase === 'ALERT') {
-        if (state.remSpawns > 0) {
-          state.spawnTimer -= dt;
-          if (state.spawnTimer <= 0) {
-            spawnTarget(); state.remSpawns--;
-            state.spawnTimer = Math.max(1.0, (2.9 - state.diffRank * 0.4) - (state.wave - 1) * 0.18);
+      if (!state.isSandbox || state.sbWaves) {
+        if (state.phase === 'ALERT') {
+          if (state.remSpawns > 0) {
+            state.spawnTimer -= dt;
+            if (state.spawnTimer <= 0) {
+              spawnTarget(); state.remSpawns--;
+              state.spawnTimer = Math.max(1.0, (2.9 - state.diffRank * 0.4) - (state.wave - 1) * 0.18);
+            }
+          } else if (state.targets.length === 0) {
+            state.phase = 'BREAK'; state.breakTimer = 15.0;
+            state.score += state.wave * 150; state.coins += 45 + state.wave * 15;
+            state.integrity = Math.min(100, state.integrity + 8);
           }
-        } else if (state.targets.length === 0) {
-          state.phase = 'BREAK'; state.breakTimer = 15.0;
-          state.score += state.wave * 150; state.coins += 45 + state.wave * 15;
-          state.integrity = Math.min(100, state.integrity + 8);
-        }
-      } else {
-        state.breakTimer -= dt;
-        if (state.breakTimer <= 0) {
-          state.wave++; state.phase = 'ALERT';
-          state.remSpawns = state.diff.baseSpawns + (state.wave - 1) * 2;
-          state.railBudget = Math.min(state.remSpawns, 1 + Math.floor(Math.random() * 3));
-          state.spawnTimer = 1.2;
+        } else {
+          state.breakTimer -= dt;
+          if (state.breakTimer <= 0) {
+            state.wave++; state.phase = 'ALERT';
+            state.remSpawns = state.diff.baseSpawns + (state.wave - 1) * 2;
+            state.railBudget = Math.min(state.remSpawns, 1 + Math.floor(Math.random() * 3));
+            state.spawnTimer = 1.2;
+          }
         }
       }
 
@@ -639,9 +690,11 @@
       state.impacts = state.impacts.filter(i => (i.age += dt) < 1.3);
       state.beams = state.beams.filter(b => (b.age += dt) < 0.25);
 
+      if (state.isSandbox && state.sbGod) state.integrity = 100;
+
       if (state.integrity <= 0 && !state.over) {
         state.over = true;
-        saveScore(Math.floor(state.score), state.wave, state.paxSaved);
+        if (!state.isSandbox) saveScore(Math.floor(state.score), state.wave, state.paxSaved);
       }
     }
 
@@ -773,6 +826,7 @@
       }
     }
 
+    let lastBoardHtml = '';
     function updateUi() {
       if (!state.diff) return;
       document.getElementById('clockEl').textContent = `🕒 ${fmtClock(state.gameTimeMin)}`;
@@ -781,9 +835,10 @@
       else if (state.alertLevel === 'RED') { wb.className = 'badge red'; wb.textContent = `ЧЕРВОНА ≤70км • ХВ.${state.wave}`; }
       else if (state.alertLevel === 'YELLOW') { wb.className = 'badge yellow'; wb.textContent = `ЖОВТА ≤70км • ХВ.${state.wave}`; }
       else if (state.alertLevel === 'EARLY') { wb.className = 'badge cyan'; wb.textContent = `РАДАР +100км • ХВ.${state.wave}`; }
+      else if (state.isSandbox) { wb.className = 'badge cyan'; wb.textContent = `ПІСОЧНИЦЯ`; }
       else { wb.className = 'badge calm'; wb.textContent = `ХВ.${state.wave} • ТИХО`; }
 
-      document.getElementById('scoreEl').textContent = `${Math.floor(state.score)} • ${state.coins} 🪙`;
+      document.getElementById('scoreEl').textContent = state.isSandbox ? `${Math.floor(state.score)} • ∞ 🪙` : `${Math.floor(state.score)} • ${state.coins} 🪙`;
       document.getElementById('intText').textContent = `МЕРЕЖА ${state.integrity}%`;
       const bar = document.getElementById('intBar');
       bar.style.width = `${state.integrity}%`;
@@ -794,8 +849,8 @@
       stopAll.style.display = thCount > 0 ? 'inline-block' : 'none';
       stopAll.textContent = `СТОП ЗАГРОЗА (${thCount})`;
 
-      const sorted = [...state.trains].sort((a,b) => (b.threat - a.threat) || (b.damaged - a.damaged));
-      document.getElementById('board').innerHTML = sorted.map(t => {
+      // Fixed corridor order + fixed button dimensions so stop buttons NEVER jump!
+      const boardHtml = state.trains.map(t => {
         const kmh = t.damaged > 0 ? 'РЕМОНТ' : t.dwell > 0 ? `Ст.${t.station} ${Math.ceil(t.dwell)}хв` : t.stop ? 'СТОП' : (t.boost ? '⚡' : '') + Math.round(t.speedFrac*(t.cat==='EL'?85:140)*(t.boost?1.48:1)) + ' км/г';
         const evac = t.evacNow ? ` • Евак:${t.evacPax}` : '';
         return `
@@ -807,29 +862,48 @@
             </span>
             <span class="train-sub">${kmh} • 👥${t.pax}${evac} • ${Math.floor(t.delay)>0 ? '+'+Math.floor(t.delay)+' хв' : 'Вчасно'}</span>
           </div>
-          <div style="display:flex;gap:4px;">
-            <button style="background:${t.boost?'#facc15':'#182a48'};color:${t.boost?'#070e1a':'#facc15'};padding:6px 8px;" onclick="event.stopPropagation();boostTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>⚡</button>
-            <button class="${t.stop ? 'go' : 'stop'}" onclick="event.stopPropagation();toggleTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>
+          <div class="train-actions">
+            <button class="btn-boost" style="background:${t.boost?'#facc15':'#182a48'};color:${t.boost?'#070e1a':'#facc15'};" onclick="event.stopPropagation();boostTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>⚡</button>
+            <button class="btn-stop ${t.stop ? 'go' : 'stop'}" onclick="event.stopPropagation();toggleTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>
               ${t.damaged > 0 ? 'РЕМ' : t.stop ? 'РУХ' : 'СТОП'}
             </button>
           </div>
         </div>`;
       }).join('');
+      if (boardHtml !== lastBoardHtml) {
+        lastBoardHtml = boardHtml;
+        document.getElementById('board').innerHTML = boardHtml;
+      }
 
       document.getElementById('pvoShop').innerHTML = pvoShopDefs.map(p => `
-        <button class="unit-btn ${state.armedPvo === p.id ? 'armed' : ''}" onclick="armPvo('${p.id}')" ${state.coins < p.cost ? 'disabled' : ''}>
+        <button class="unit-btn ${state.armedPvo === p.id ? 'armed' : ''}" onclick="armPvo('${p.id}')" ${(!state.isSandbox && state.coins < p.cost) ? 'disabled' : ''}>
           <span style="color:${p.color};font-size:11px;">${p.name}</span>
-          <span style="font-size:10px;color:#facc15;">${state.armedPvo === p.id ? 'НА МАПУ' : p.cost + ' 🪙'}</span>
+          <span style="font-size:10px;color:#facc15;">${state.armedPvo === p.id ? 'НА МАПУ' : state.isSandbox ? '0 🪙' : p.cost + ' 🪙'}</span>
         </button>
       `).join('');
 
       document.getElementById('units').innerHTML = unitDefs.map(u => {
-        const cd = state.cooldowns[u.id];
+        const cd = state.isSandbox ? 0 : state.cooldowns[u.id];
         return `<button class="unit-btn ${state.armed === u.id ? 'armed' : ''}" onclick="armUnit('${u.id}')" ${cd > 0 ? 'disabled' : ''}>
           <span style="color:${u.color};font-size:11px;">${u.name}</span>
           <span style="font-size:10px;color:#94a3b8;">${cd > 0 ? Math.ceil(cd) + 'с' : u.desc}</span>
         </button>`;
       }).join('');
+
+      if (state.isSandbox) {
+        document.getElementById('sbUav').className = 'sb-btn' + (state.armedSandbox === 'UAV' ? ' active' : '');
+        document.getElementById('sbJet').className = 'sb-btn' + (state.armedSandbox === 'JET' ? ' active' : '');
+        document.getElementById('sbMsl').className = 'sb-btn' + (state.armedSandbox === 'MISSILE' ? ' active' : '');
+        const wbBtn = document.getElementById('sbWaves');
+        wbBtn.className = 'sb-btn' + (state.sbWaves ? ' active' : '');
+        wbBtn.textContent = state.sbWaves ? 'Хвилі: АВТО' : 'Хвилі: ВИМК';
+        const godBtn = document.getElementById('sbGod');
+        godBtn.className = 'sb-btn' + (state.sbGod ? ' active' : '');
+        godBtn.textContent = state.sbGod ? 'Щит 100%' : 'Шкода УВІМК';
+        const spBtn = document.getElementById('sbSpeed');
+        spBtn.className = 'sb-btn' + (state.sbSpeed > 1 ? ' active' : '');
+        spBtn.textContent = `x${state.sbSpeed || 1}`;
+      }
 
       if (document.getElementById('schedModal').style.display === 'flex') renderSchedule();
     }
@@ -865,8 +939,38 @@
     window.focusTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && state.diff) [state.camX, state.camY] = clampCam(tr.x, tr.y, state.diff.scale); };
     window.toggleTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) { tr.stop = !tr.stop; if (tr.stop) tr.boost = false; } };
     window.boostTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) { tr.boost = !tr.boost; if (tr.boost) { tr.stop = false; tr.dwell = 0; tr.station = null; tr.isTerm = false; } } };
-    window.armUnit = id => { state.armedPvo = null; state.armed = state.armed === id ? null : id; };
-    window.armPvo = id => { state.armed = null; state.armedPvo = state.armedPvo === id ? null : id; };
+    window.armUnit = id => { state.armedPvo = null; state.armedSandbox = null; state.armed = state.armed === id ? null : id; };
+    window.armPvo = id => { state.armed = null; state.armedSandbox = null; state.armedPvo = state.armedPvo === id ? null : id; };
+    window.armSandboxTarget = t => { state.armed = null; state.armedPvo = null; state.armedSandbox = state.armedSandbox === t ? null : t; };
+    window.toggleSandboxWaves = () => {
+      state.sbWaves = !state.sbWaves;
+      if (state.sbWaves && state.remSpawns <= 0) {
+        state.phase = 'ALERT';
+        state.remSpawns = state.diff.baseSpawns;
+        state.railBudget = Math.min(state.remSpawns, 2);
+      } else if (!state.sbWaves) {
+        state.remSpawns = 0;
+      }
+    };
+    window.toggleSandboxGod = () => { state.sbGod = !state.sbGod; if (state.sbGod) state.integrity = 100; };
+    window.cycleSandboxSpeed = () => { state.sbSpeed = state.sbSpeed === 1 ? 2 : state.sbSpeed === 2 ? 4 : 1; };
+    window.clearSandboxSky = () => { state.targets = []; state.impacts = []; state.beams = []; state.remSpawns = 0; state.alertLevel = 'CALM'; };
+
+    function spawnSandboxTargetAt(type, x, y) {
+      const def = targetDefs[type];
+      const edge = Math.random();
+      const sx = edge < 0.45 ? -0.04 + Math.random() * 1.08 : 1.15;
+      const sy = edge < 0.45 ? -0.14 : -0.02 + Math.random() * 0.96;
+      const tr = state.trains.find(t => Math.hypot(t.x - x, t.y - y) < 0.07);
+      const inf = !tr && state.infra.find(i => Math.hypot(i.x - x, i.y - y) < 0.06);
+      const ct = !tr && !inf && state.cities.find(c => !c.v && Math.hypot(c.x - x, c.y - y) < 0.06);
+      let tx = x, ty = y, aimKind = 'TRANSIT', tid = null, iid = null, cid = null;
+      if (tr) { aimKind = 'TRAIN'; tid = tr.id; tx = tr.x; ty = tr.y; }
+      else if (inf) { aimKind = 'INFRA'; iid = inf.id; tx = inf.x; ty = inf.y; }
+      else if (ct) { aimKind = 'CITY'; cid = ct.id; tx = ct.x; ty = ct.y; }
+      const dx = tx - sx, dy = ty - sy, dist = Math.hypot(dx, dy) || 0.1;
+      state.targets.push({ type, def, aimKind, x:sx, y:sy, vx:dx/dist*def.speed, vy:dy/dist*def.speed, tx, ty, tid, iid, cid, hp:def.hp, distKm:dist*KM_PER_UNIT });
+    }
 
     canvas.addEventListener('mousedown', e => { dragging = true; dragMoved = false; lastMouse = { x: e.clientX, y: e.clientY }; });
     window.addEventListener('mousemove', e => {
@@ -888,8 +992,8 @@
       const y = ((e.clientY - rect.top) / rect.height - 0.5) / vs + state.camY;
       if (state.armedPvo) {
         const def = pvoShopDefs.find(p => p.id === state.armedPvo);
-        if (def && state.coins >= def.cost) {
-          state.coins -= def.cost;
+        if (def && (state.isSandbox || state.coins >= def.cost)) {
+          if (!state.isSandbox) state.coins -= def.cost;
           state.pvo.push({ def, x, y });
           state.impacts.push({ x, y, r:def.r*0.5, hit:false, label:'ППО ПОСТАВЛЕНО', age:0 });
         }
@@ -897,12 +1001,14 @@
       } else if (state.armed) {
         const def = unitDefs.find(u => u.id === state.armed);
         state.units.push({ def, x, y, rem: def.dur });
-        state.cooldowns[def.id] = def.cd;
+        state.cooldowns[def.id] = state.isSandbox ? 0 : def.cd;
         if (def.id === 'REP') {
           state.integrity = Math.min(100, state.integrity + 14);
           state.trains.forEach(t => { if (Math.hypot(t.x - x, t.y - y) <= def.r) t.damaged = 0; });
         }
         state.armed = null;
+      } else if (state.isSandbox && state.armedSandbox) {
+        spawnSandboxTargetAt(state.armedSandbox, x, y);
       } else {
         const nearT = state.trains.find(t => Math.hypot(t.x - x, t.y - y) < 0.08 / state.diff.scale + 0.02);
         if (nearT && nearT.damaged <= 0) { nearT.stop = !nearT.stop; return; }

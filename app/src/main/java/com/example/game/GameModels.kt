@@ -45,6 +45,14 @@ enum class DifficultyLevel(
         targetSpeedMultiplier = 1.15f,
         scoreMultiplier = 1.75f,
     ),
+    SANDBOX(
+        title = "Пісочниця",
+        subtitle = "Вільний режим • Безліміт монет, 15 поїздів, ручний спавн цілей",
+        mapScale = 1.0f,
+        maxTrains = 15,
+        targetSpeedMultiplier = 1.0f,
+        scoreMultiplier = 0f,
+    ),
 }
 
 enum class TrainCategory(val badge: String) {
@@ -464,6 +472,10 @@ data class GameUiState(
     val selectedCityId: String? = null,
     val armedUnit: SpecialUnitType? = null,
     val armedPvo: PvoDefenseType? = null,
+    val armedSandboxTarget: TargetType? = null,
+    val sandboxAutoWaves: Boolean = false,
+    val sandboxGodMode: Boolean = true,
+    val sandboxTimeScale: Float = 1f,
     val unitCooldowns: Map<SpecialUnitType, Float> = SpecialUnitType.entries.associateWith { 0f },
     val trains: List<TrainState> = emptyList(),
     val autoRepairTrains: List<AutoRepairTrain> = emptyList(),

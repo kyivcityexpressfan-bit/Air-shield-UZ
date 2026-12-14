@@ -62,6 +62,7 @@ fun SpecialUnitsBar(
     cooldowns: Map<SpecialUnitType, Float>,
     onArmPvo: (PvoDefenseType) -> Unit,
     onArmUnit: (SpecialUnitType) -> Unit,
+    isSandbox: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var modeTab by remember { mutableIntStateOf(0) } // 0 = Постійне ППО (монетки), 1 = Спецтехніка (КД)
@@ -76,8 +77,9 @@ fun SpecialUnitsBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val coinLabel = if (isSandbox) "∞" else "$coins"
                 ModeChip(
-                    label = "ППО ($placedPvoCount) • $coins 🪙",
+                    label = "ППО ($placedPvoCount) • $coinLabel 🪙",
                     selected = modeTab == 0,
                     accent = UzGoldAmber,
                     onClick = { modeTab = 0 },
@@ -112,7 +114,7 @@ fun SpecialUnitsBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 PvoDefenseType.entries.forEach { pvo ->
-                    val canAfford = coins >= pvo.costCoins
+                    val canAfford = isSandbox || coins >= pvo.costCoins
                     val isArmed = armedPvo == pvo
                     val accentColor = when (pvo) {
                         PvoDefenseType.ZUSHKA_AA -> UzGoldAmber
@@ -179,7 +181,7 @@ fun SpecialUnitsBar(
                                     modifier = Modifier.size(12.dp),
                                 )
                                 Text(
-                                    text = if (isArmed) "СТАВИТИ" else "${pvo.costCoins}",
+                                    text = if (isArmed) "СТАВИТИ" else if (isSandbox) "0" else "${pvo.costCoins}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isArmed) UzGoldAmber else if (canAfford) UzGoldAmber else UzTextSecondary,
