@@ -85,14 +85,42 @@ fun GuideDialog(onDismiss: () -> Unit) {
                 HorizontalDivider(color = UzOutline)
 
                 Text(
+                    text = "ГРАФІК, СТОЯНКИ ТА ЕВАКУАЦІЯ",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = UzSafeGreen,
+                )
+                GuideItemRow(
+                    dotColor = UzRadarCyan,
+                    title = "Ігровий час і Розклад руху",
+                    desc = "1 сек = 1 ігрова хвилина. Відкрийте «Розклад» угорі або на табло, щоб бачити плановий час, запізнення та прогнози прибуття.",
+                )
+                GuideItemRow(
+                    dotColor = UzGoldAmber,
+                    title = "Стоянки: 10 хв і 1–3 хв",
+                    desc = "На кінцевих станціях поїзди стоять 10 ігрових хвилин, а на проміжних — 1–3 хвилини.",
+                )
+                GuideItemRow(
+                    dotColor = UzGoldAmber,
+                    title = "Команда «⚡ Прискорення»",
+                    desc = "Натисніть ⚡ біля поїзда, щоб вивести його з небезпечної зони або скоротити накопичене запізнення (+хв).",
+                )
+                GuideItemRow(
+                    dotColor = UzSafeGreen,
+                    title = "Евакуація пасажирів",
+                    desc = "Коли поїзд зупинений біля загрози, пасажири автоматично евакуюються в укриття, приносячи очки порятунку.",
+                )
+
+                HorizontalDivider(color = UzOutline)
+
+                Text(
                     text = "ПОВІТРЯНІ ЦІЛІ ТА РЕМОНТ",
                     style = MaterialTheme.typography.labelLarge,
                     color = UzDroneOrange,
                 )
                 GuideItemRow(
                     dotColor = UzDroneOrange,
-                    title = "БПЛА / Реактивний БПЛА",
-                    desc = "Летять по поїздах, електричках та мостах/ТЕС. Зупинка поїзда додає час запізнення (+хв).",
+                    title = "Удари по містах і 1–3 по ЖД",
+                    desc = "Більшість цілей летять по містах, мостах і ТЕС (1–3 цілі за хвилю б'ють по залізниці). Але якщо траєкторія проходить біля поїзда — все одно зупиняйте його!",
                 )
                 GuideItemRow(
                     dotColor = UzJetMagenta,

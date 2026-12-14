@@ -161,9 +161,11 @@
         <span id="intText">МЕРЕЖА 100%</span>
         <div class="bar"><div id="intBar" style="width:100%;"></div></div>
       </div>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="badge cyan" id="clockEl">🕒 08:00</span>
+        <button id="schedBtn" style="background:#0d3342;color:var(--cyan);border:1px solid var(--cyan);">РОЗКЛАД</button>
         <button id="pauseBtn">ПАУЗА</button>
-        <button id="restartBtn" style="background:#1e3a5f;">МАПА / ЗАНОВО</button>
+        <button id="restartBtn" style="background:#1e3a5f;">МАПА</button>
       </div>
     </div>
 
@@ -176,7 +178,7 @@
 
       <div class="panel">
         <div class="panel-title">
-          <span>ТАБЛО ПОЇЗДІВ (ПАСАЖИРИ І ЗАПІЗНЕННЯ)</span>
+          <span>ТАБЛО ПОЇЗДІВ (ЕВАК / ЗАПІЗНЕННЯ)</span>
           <button id="stopThreatBtn" class="stop" style="display:none;padding:4px 8px;">СТОП ЗАГРОЗА</button>
         </div>
         <div class="board-list" id="board"></div>
@@ -231,6 +233,20 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="schedModal" style="display:none;">
+    <div class="modal" style="max-height:85vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <div style="font-family:monospace;font-size:16px;font-weight:800;color:var(--gold);">ГРАФІК І РОЗКЛАД РУХУ</div>
+          <div style="font-size:11px;color:var(--muted);">Кінцеві: 10 хв • Проміжні: 1–3 хв • 1 сек = 1 ігр. хв</div>
+        </div>
+        <span class="badge cyan" id="schedClockEl">🕒 08:00</span>
+      </div>
+      <div id="schedBody" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <button onclick="document.getElementById('schedModal').style.display='none'">ЗАКРИТИ</button>
+    </div>
+  </div>
+
   <script>
     const canvas = document.getElementById('radar');
     const ctx = canvas.getContext('2d');
@@ -244,21 +260,21 @@
     const dnipro = [[0.51,0.11],[0.50,0.24],[0.57,0.35],[0.63,0.44],[0.74,0.52],[0.79,0.70],[0.66,0.79],[0.56,0.84]];
     const border = [[0.09,0.22],[0.24,0.14],[0.45,0.10],[0.67,0.10],[0.86,0.16],[0.94,0.34],[0.91,0.54],[0.85,0.73],[0.71,0.87],[0.58,0.90],[0.49,0.85],[0.36,0.75],[0.22,0.62],[0.10,0.48],[0.07,0.32]];
     const corridors = [
-      { id:'kl', num:'№ 715', name:'Київ — Львів', cat:'EX', min:0, spd:0.056, pax:540, pts:[[0.50,0.24],[0.32,0.30],[0.14,0.34]] },
-      { id:'kh', num:'№ 724', name:'Київ — Харків', cat:'EX', min:0, spd:0.058, pax:610, pts:[[0.50,0.24],[0.68,0.34],[0.84,0.27]] },
-      { id:'kf', num:'№ 6012', name:'Київ — Фастів', cat:'EL', min:0, spd:0.042, pax:380, pts:[[0.50,0.24],[0.44,0.31],[0.35,0.44]] },
-      { id:'dh', num:'№ 6508', name:'Дніпро — Харків', cat:'EL', min:0, spd:0.040, pax:320, pts:[[0.74,0.52],[0.79,0.40],[0.84,0.27]] },
-      { id:'ko', num:'№ 105', name:'Київ — Одеса', cat:'EX', min:1, spd:0.055, pax:580, pts:[[0.50,0.24],[0.45,0.54],[0.48,0.80]] },
-      { id:'dz', num:'№ 6504', name:'Дніпро — Запоріжжя', cat:'EL', min:1, spd:0.044, pax:410, pts:[[0.74,0.52],[0.77,0.61],[0.79,0.70]] },
-      { id:'vd', num:'№ 086', name:'Вінниця — Дніпро', cat:'EX', min:1, spd:0.052, pax:490, pts:[[0.35,0.44],[0.55,0.49],[0.74,0.52]] },
-      { id:'ls', num:'№ 6108', name:'Львів — Стрий', cat:'EL', min:1, spd:0.045, pax:290, pts:[[0.14,0.34],[0.13,0.41],[0.12,0.48]] },
-      { id:'kz', num:'№ 6414', name:'Київ — Житомир', cat:'EL', min:1, spd:0.043, pax:340, pts:[[0.50,0.24],[0.44,0.25],[0.38,0.27]] },
-      { id:'kc', num:'№ 6802', name:'Київ — Чернігів', cat:'EL', min:2, spd:0.044, pax:310, pts:[[0.50,0.24],[0.53,0.18],[0.55,0.13]] },
-      { id:'hs', num:'№ 6204', name:'Харків — Суми', cat:'EL', min:2, spd:0.043, pax:260, pts:[[0.84,0.27],[0.79,0.22],[0.74,0.17]] },
-      { id:'kr', num:'№ 043', name:'Київ — Рівне', cat:'EX', min:2, spd:0.056, pax:510, pts:[[0.50,0.24],[0.37,0.25],[0.24,0.24]] },
-      { id:'dk', num:'№ 6402', name:'Дніпро — Кривий Ріг', cat:'EL', min:2, spd:0.045, pax:395, pts:[[0.74,0.52],[0.69,0.58],[0.64,0.63]] },
-      { id:'om', num:'№ 6310', name:'Одеса — Миколаїв', cat:'EL', min:2, spd:0.044, pax:275, pts:[[0.48,0.80],[0.53,0.78],[0.57,0.77]] },
-      { id:'li', num:'№ 6422', name:'Львів — Ів.-Фр.', cat:'EL', min:2, spd:0.042, pax:330, pts:[[0.14,0.34],[0.14,0.46],[0.16,0.56]] },
+      { id:'kl', num:'№ 715', name:'Київ — Львів', cat:'EX', min:0, spd:0.056, pax:540, pts:[[0.50,0.24],[0.32,0.30],[0.14,0.34]], stops:[{n:'Київ-Пас.',p:0,d:10,t:true},{n:'Житомир-В.',p:0.36,d:2,t:false},{n:'Красне',p:0.78,d:1,t:false},{n:'Львів-Гол.',p:1,d:10,t:true}] },
+      { id:'kh', num:'№ 724', name:'Київ — Харків', cat:'EX', min:0, spd:0.058, pax:610, pts:[[0.50,0.24],[0.68,0.34],[0.84,0.27]], stops:[{n:'Київ-Пас.',p:0,d:10,t:true},{n:'Гребінка',p:0.33,d:2,t:false},{n:'Полтава-К.',p:0.52,d:3,t:false},{n:'Харків-Пас.',p:1,d:10,t:true}] },
+      { id:'kf', num:'№ 6012', name:'Київ — Фастів', cat:'EL', min:0, spd:0.042, pax:380, pts:[[0.50,0.24],[0.44,0.31],[0.35,0.44]], stops:[{n:'Київ-Прим.',p:0,d:10,t:true},{n:'с. Мотовилівка',p:0.30,d:1,t:false},{n:'Фастів',p:0.50,d:2,t:false},{n:'Вінниця',p:1,d:10,t:true}] },
+      { id:'dh', num:'№ 6508', name:'Дніпро — Харків', cat:'EL', min:0, spd:0.040, pax:320, pts:[[0.74,0.52],[0.79,0.40],[0.84,0.27]], stops:[{n:'Дніпро-Гол.',p:0,d:10,t:true},{n:'с. Роздори',p:0.45,d:2,t:false},{n:'Люботин',p:0.80,d:1,t:false},{n:'Харків-Лев.',p:1,d:10,t:true}] },
+      { id:'ko', num:'№ 105', name:'Київ — Одеса', cat:'EX', min:1, spd:0.055, pax:580, pts:[[0.50,0.24],[0.45,0.54],[0.48,0.80]], stops:[{n:'Київ-Пас.',p:0,d:10,t:true},{n:'Знам\'янка',p:0.50,d:3,t:false},{n:'Трикрати',p:0.82,d:2,t:false},{n:'Одеса-Гол.',p:1,d:10,t:true}] },
+      { id:'dz', num:'№ 6504', name:'Дніпро — Запоріжжя', cat:'EL', min:1, spd:0.044, pax:410, pts:[[0.74,0.52],[0.77,0.61],[0.79,0.70]], stops:[{n:'Дніпро-Гол.',p:0,d:10,t:true},{n:'Синельникове',p:0.50,d:2,t:false},{n:'Запоріжжя-1',p:1,d:10,t:true}] },
+      { id:'vd', num:'№ 086', name:'Вінниця — Дніпро', cat:'EX', min:1, spd:0.052, pax:490, pts:[[0.35,0.44],[0.55,0.49],[0.74,0.52]], stops:[{n:'Вінниця',p:0,d:10,t:true},{n:'Знам\'янка',p:0.54,d:3,t:false},{n:'Дніпро-Гол.',p:1,d:10,t:true}] },
+      { id:'ls', num:'№ 6108', name:'Львів — Стрий', cat:'EL', min:1, spd:0.045, pax:290, pts:[[0.14,0.34],[0.13,0.41],[0.12,0.48]], stops:[{n:'Львів-Прим.',p:0,d:10,t:true},{n:'Миколаїв-Дн.',p:0.50,d:1,t:false},{n:'Стрий',p:1,d:10,t:true}] },
+      { id:'kz', num:'№ 6414', name:'Київ — Житомир', cat:'EL', min:1, spd:0.043, pax:340, pts:[[0.50,0.24],[0.44,0.25],[0.38,0.27]], stops:[{n:'Київ-Волин.',p:0,d:10,t:true},{n:'с. Бородянка',p:0.50,d:2,t:false},{n:'Житомир',p:1,d:10,t:true}] },
+      { id:'kc', num:'№ 6802', name:'Київ — Чернігів', cat:'EL', min:2, spd:0.044, pax:310, pts:[[0.50,0.24],[0.53,0.18],[0.55,0.13]], stops:[{n:'Київ-Дарн.',p:0,d:10,t:true},{n:'Ніжин',p:0.52,d:2,t:false},{n:'Чернігів',p:1,d:10,t:true}] },
+      { id:'hs', num:'№ 6204', name:'Харків — Суми', cat:'EL', min:2, spd:0.043, pax:260, pts:[[0.84,0.27],[0.79,0.22],[0.74,0.17]], stops:[{n:'Харків-Пас.',p:0,d:10,t:true},{n:'Богодухів',p:0.50,d:2,t:false},{n:'Суми',p:1,d:10,t:true}] },
+      { id:'kr', num:'№ 043', name:'Київ — Рівне', cat:'EX', min:2, spd:0.056, pax:510, pts:[[0.50,0.24],[0.37,0.25],[0.24,0.24]], stops:[{n:'Київ-Пас.',p:0,d:10,t:true},{n:'Коростень',p:0.46,d:2,t:false},{n:'Рівне',p:1,d:10,t:true}] },
+      { id:'dk', num:'№ 6402', name:'Дніпро — Кривий Ріг', cat:'EL', min:2, spd:0.045, pax:395, pts:[[0.74,0.52],[0.69,0.58],[0.64,0.63]], stops:[{n:'Дніпро-Гол.',p:0,d:10,t:true},{n:'Верхівцеве',p:0.50,d:2,t:false},{n:'Кривий Ріг',p:1,d:10,t:true}] },
+      { id:'om', num:'№ 6310', name:'Одеса — Миколаїв', cat:'EL', min:2, spd:0.044, pax:275, pts:[[0.48,0.80],[0.53,0.78],[0.57,0.77]], stops:[{n:'Одеса-Сх.',p:0,d:10,t:true},{n:'Коблеве',p:0.50,d:1,t:false},{n:'Миколаїв',p:1,d:10,t:true}] },
+      { id:'li', num:'№ 6422', name:'Львів — Ів.-Фр.', cat:'EL', min:2, spd:0.042, pax:330, pts:[[0.14,0.34],[0.14,0.46],[0.16,0.56]], stops:[{n:'Львів-Прим.',p:0,d:10,t:true},{n:'Ходорів',p:0.52,d:2,t:false},{n:'Ів.-Франківськ',p:1,d:10,t:true}] },
     ];
     const settlements = [
       { id:'lviv', name:'Львів', x:0.14, y:0.34, v:false, pop:'720 тис', min:0 },
@@ -331,6 +347,18 @@
       return [Math.max(hs - 0.10, Math.min(1.10 - hs, x)), Math.max(hs - 0.10, Math.min(1.10 - hs, y))];
     }
 
+    function fmtClock(m) {
+      const w = ((Math.floor(m) % 1440) + 1440) % 1440;
+      return String(Math.floor(w / 60)).padStart(2, '0') + ':' + String(w % 60).padStart(2, '0');
+    }
+
+    function distToSeg(px, py, ax, ay, bx, by) {
+      const dx = bx - ax, dy = by - ay, l2 = dx*dx + dy*dy;
+      if (l2 < 1e-6) return Math.hypot(px - ax, py - ay);
+      const t = Math.max(0, Math.min(1, ((px - ax)*dx + (py - ay)*dy) / l2));
+      return Math.hypot(px - (ax + t*dx), py - (ay + t*dy));
+    }
+
     window.chooseDifficulty = function(key) {
       document.getElementById('diffModal').style.display = 'none';
       const d = DIFFS[key];
@@ -343,13 +371,23 @@
       state = {
         diffKey:key, diffRank:rank, diff:d,
         wave:1, phase:'ALERT', alertLevel:'CALM', breakTimer:0, remSpawns:d.baseSpawns,
+        railBudget: Math.min(d.baseSpawns, 1 + Math.floor(Math.random()*2)),
+        gameTimeMin: 480,
         spawnTimer:1.4, score:0, coins:120, coinAcc:0, integrity:100, saved:0, paxSaved:0, hits:0,
         paused:false, over:false, armed:null, armedPvo:null, camX:0.5, camY:0.46,
         cooldowns:{ EW:0, AA:0, ARM:0, REP:0 },
         trains: corridors.filter(c => c.min <= rank).slice(0, d.maxTrains).map((c, idx) => {
-          const prog = ((idx * 0.23) + 0.16) % 0.78 + 0.11;
+          const prog = idx === 0 ? 0 : ((idx * 0.23) + 0.16) % 0.78 + 0.11;
+          const dir = idx % 2 === 0 ? 1 : -1;
           const [x, y] = posOn(c.pts, prog);
-          return { id:c.id, num:c.num, name:c.name, cat:c.cat, pts:c.pts, prog, dir:idx%2===0?1:-1, speedFrac:1, baseSpeed:c.spd, pax:c.pax, delay:0, stop:false, damaged:0, threat:false, x, y };
+          const atTerm = idx === 0;
+          const legOff = dir > 0 ? prog / c.spd : (1 - prog) / c.spd;
+          return {
+            id:c.id, num:c.num, name:c.name, cat:c.cat, pts:c.pts, stops:c.stops, basePax:c.pax,
+            prog, dir, speedFrac:atTerm?0:1, baseSpeed:c.spd, pax:c.pax, evacPax:0, evacAcc:0, evacNow:false,
+            delay:0, stop:false, boost:false, dwell:atTerm?10:0, station:atTerm?c.stops[0].n:null,
+            isTerm:atTerm, lastStopP:atTerm?0:-1, legStart:480-legOff, damaged:0, threat:false, x, y
+          };
         }),
         cities, dots,
         infra: infraDefs.filter(i => i.min <= rank).map(i => ({ ...i, hp:100, repT:0 })),
@@ -372,22 +410,28 @@
       const sy = edge < 0.45 ? -0.14 : -0.02 + Math.random() * 0.96;
       const spd = def.speed * state.diff.spdMult * (1 + (state.wave - 1) * 0.05);
 
-      const roll = Math.random();
-      let aimKind = roll < 0.46 ? 'TRAIN' : (roll < 0.78 && state.infra.length) ? 'INFRA' : 'TRANSIT';
-      let tx, ty, tid = null, iid = null;
+      const strikeRail = state.railBudget > 0 && (state.remSpawns <= state.railBudget || Math.random() < 0.30);
+      const majorCities = state.cities.filter(c => !c.v);
+      let aimKind = strikeRail ? 'TRAIN' : (state.infra.length && Math.random() < 0.42) ? 'INFRA' : majorCities.length ? 'CITY' : 'TRANSIT';
+      if (strikeRail) state.railBudget--;
+
+      let tx, ty, tid = null, iid = null, cid = null;
       if (aimKind === 'TRAIN') {
         const tr = state.trains[Math.floor(Math.random() * state.trains.length)];
         tid = tr.id;
         const lead = Math.max(0.05, Math.min(0.95, tr.prog + tr.dir * tr.baseSpeed * 2.2));
-        [tx, ty] = tr.stop ? posOn(tr.pts, Math.max(0.06, Math.min(0.94, tr.prog + tr.dir * 0.1))) : posOn(tr.pts, lead);
+        [tx, ty] = (tr.stop || tr.dwell > 0) ? posOn(tr.pts, Math.max(0.06, Math.min(0.94, tr.prog + tr.dir * 0.1))) : posOn(tr.pts, lead);
       } else if (aimKind === 'INFRA') {
         const inf = state.infra[Math.floor(Math.random() * state.infra.length)];
         iid = inf.id; tx = inf.x; ty = inf.y;
+      } else if (aimKind === 'CITY') {
+        const ct = majorCities[Math.floor(Math.random() * majorCities.length)];
+        cid = ct.id; tx = ct.x + (Math.random()-0.5)*0.025; ty = ct.y + (Math.random()-0.5)*0.025;
       } else {
         tx = 0.14 + Math.random() * 0.72; ty = 0.16 + Math.random() * 0.68;
       }
       const dx = tx - sx, dy = ty - sy, dist = Math.hypot(dx, dy) || 0.1;
-      state.targets.push({ type, def, aimKind, x:sx, y:sy, vx:dx/dist*spd, vy:dy/dist*spd, tx, ty, tid, iid, hp:def.hp, distKm:dist*KM_PER_UNIT });
+      state.targets.push({ type, def, aimKind, x:sx, y:sy, vx:dx/dist*spd, vy:dy/dist*spd, tx, ty, tid, iid, cid, hp:def.hp, distKm:dist*KM_PER_UNIT });
     }
 
     function dispatchRepair(train) {
@@ -399,20 +443,49 @@
 
     function step(dt) {
       if (state.paused || state.over || !state.diff) return;
+      state.gameTimeMin = (state.gameTimeMin + dt) % 1440;
       for (const k in state.cooldowns) state.cooldowns[k] = Math.max(0, state.cooldowns[k] - dt);
 
       const wSpd = 1 + (state.wave - 1) * 0.035;
       let movingCnt = 0;
       state.trains.forEach(t => {
         const br = t.cat === 'EL' ? 2.2 : 1.55;
-        if (t.damaged > 0) { t.damaged = Math.max(0, t.damaged - dt); t.speedFrac = 0; t.stop = true; t.delay += 2.2 * dt; }
-        else if (t.stop) { t.speedFrac = Math.max(0, t.speedFrac - br * dt); t.delay += 1.2 * dt; }
-        else { t.speedFrac = Math.min(1, t.speedFrac + 0.95 * dt); state.score += 2.2 * state.diff.scoreMult * dt; movingCnt++; if (t.speedFrac > 0.85) t.delay = Math.max(0, t.delay - 0.18 * dt); }
-        t.prog += t.dir * t.baseSpeed * wSpd * t.speedFrac * dt;
-        if (t.prog >= 1) { t.prog = 1; t.dir = -1; }
-        if (t.prog <= 0) { t.prog = 0; t.dir = 1; }
+        if (t.damaged > 0) {
+          t.damaged = Math.max(0, t.damaged - dt); t.speedFrac = 0; t.stop = true; t.boost = false; t.delay += 1.6 * dt;
+        } else if (t.stop) {
+          t.boost = false; t.speedFrac = Math.max(0, t.speedFrac - br * dt); t.delay += 1.0 * dt;
+        } else if (t.dwell > 0) {
+          t.speedFrac = 0; t.dwell = Math.max(0, t.dwell - dt);
+          if (t.dwell <= 0) {
+            if (t.isTerm) { t.pax = t.basePax; t.evacPax = 0; t.legStart = state.gameTimeMin; }
+            t.station = null; t.isTerm = false;
+          }
+        } else {
+          t.speedFrac = Math.min(1, t.speedFrac + 0.98 * dt);
+          state.score += 2.2 * state.diff.scoreMult * dt;
+          movingCnt++;
+          if (t.boost && t.delay > 0) t.delay = Math.max(0, t.delay - 0.55 * dt);
+          else if (t.speedFrac > 0.85) t.delay = Math.max(0, t.delay - 0.14 * dt);
+
+          const prevP = t.prog;
+          const mult = t.boost ? 1.48 : 1.0;
+          const candP = prevP + t.dir * t.baseSpeed * wSpd * t.speedFrac * mult * dt;
+          const crossed = t.stops.find(s => !s.t && Math.abs(s.p - t.lastStopP) > 0.04 && (t.dir > 0 ? (prevP < s.p && candP >= s.p) : (prevP > s.p && candP <= s.p)));
+          if (crossed) {
+            t.prog = crossed.p; t.dwell = crossed.d; t.station = crossed.n; t.isTerm = false; t.lastStopP = crossed.p; t.speedFrac = 0; t.boost = false;
+          } else if (candP >= 1) {
+            const endS = t.stops[t.stops.length - 1];
+            t.prog = 1; t.dir = -1; t.dwell = 10; t.station = endS.n; t.isTerm = true; t.lastStopP = 1; t.speedFrac = 0; t.boost = false;
+          } else if (candP <= 0) {
+            const stS = t.stops[0];
+            t.prog = 0; t.dir = 1; t.dwell = 10; t.station = stS.n; t.isTerm = true; t.lastStopP = 0; t.speedFrac = 0; t.boost = false;
+          } else {
+            t.prog = candP;
+          }
+        }
         [t.x, t.y] = posOn(t.pts, t.prog);
         t.threat = false;
+        t.evacNow = false;
       });
 
       state.coinAcc += (movingCnt * 0.8 + state.cities.filter(c => !c.v && c.dmgT <= 0).length * 0.22) * dt;
@@ -435,6 +508,7 @@
         if (state.breakTimer <= 0) {
           state.wave++; state.phase = 'ALERT';
           state.remSpawns = state.diff.baseSpawns + (state.wave - 1) * 2;
+          state.railBudget = Math.min(state.remSpawns, 1 + Math.floor(Math.random() * 3));
           state.spawnTimer = 1.2;
         }
       }
@@ -481,20 +555,43 @@
             state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 1.2, hit:true, label:`УДАР: ${hitInf.kind.toUpperCase()}`, age:0 });
           } else if (tg.aimKind === 'TRAIN') {
             const tr = state.trains.find(t => t.id === tg.tid);
-            if (tr && tr.stop) { state.saved++; state.paxSaved += tr.pax; state.coins += tg.def.coins + 8; state.score += tg.def.pts * state.diff.scoreMult; state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r, hit:false, label:`ВРЯТОВАНО! +${tg.def.coins+8}🪙`, age:0 }); }
+            if (tr && (tr.stop || tr.dwell > 0)) { state.saved++; state.paxSaved += tr.pax; state.coins += tg.def.coins + 8; state.score += tg.def.pts * state.diff.scoreMult; state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r, hit:false, label:`ВРЯТОВАНО! +${tg.def.coins+8}🪙`, age:0 }); }
             else state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 0.8, hit:false, label:'МИМО', age:0 });
+          } else if (tg.aimKind === 'CITY') {
+            const ct = state.cities.find(c => c.id === tg.cid); if (ct) ct.dmgT = 9.0;
+            state.hits++; state.integrity = Math.max(0, state.integrity - Math.max(4, Math.floor(tg.def.dmg/3)));
+            state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 1.1, hit:true, label:`УДАР: ${ct ? ct.name : 'МІСТО'}`, age:0 });
           } else {
             state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 0.7, hit:false, label:'ПРОЛІТ', age:0 });
           }
           continue;
         }
         let minD = 999;
-        state.trains.forEach(t => { minD = Math.min(minD, Math.hypot(t.x - tg.x, t.y - tg.y)); if ((tg.aimKind==='TRAIN' && tg.tid===t.id) || Math.hypot(t.x - tg.tx, t.y - tg.ty) <= tg.def.r * 1.45) t.threat = true; });
+        state.trains.forEach(t => {
+          minD = Math.min(minD, Math.hypot(t.x - tg.x, t.y - tg.y));
+          const segD = distToSeg(t.x, t.y, tg.x, tg.y, tg.tx, tg.ty);
+          if ((tg.aimKind==='TRAIN' && tg.tid===t.id) || Math.hypot(t.x - tg.tx, t.y - tg.ty) <= tg.def.r * 1.55 || segD <= tg.def.r * 1.35 || Math.hypot(t.x - tg.x, t.y - tg.y) <= tg.def.r * 1.65) {
+            t.threat = true;
+          }
+        });
         state.cities.forEach(c => { minD = Math.min(minD, Math.hypot(c.x - tg.x, c.y - tg.y)); });
         tg.distKm = minD * KM_PER_UNIT;
         nextTargets.push(tg);
       }
       state.targets = nextTargets;
+
+      // Passenger evacuation from stopped / station trains near threat
+      state.trains.forEach(t => {
+        const safeStopped = t.stop || t.dwell > 0 || (t.speedFrac < 0.25);
+        const nearDanger = t.threat || state.targets.some(tg => Math.hypot(t.x - tg.x, t.y - tg.y) <= 0.14);
+        if (safeStopped && nearDanger && t.pax > 0) {
+          t.evacNow = true;
+          t.evacAcc += 58 * dt;
+          const stepEvac = Math.min(t.pax, Math.floor(t.evacAcc));
+          t.evacAcc -= stepEvac;
+          if (stepEvac > 0) { t.pax -= stepEvac; t.evacPax += stepEvac; state.paxSaved += stepEvac; state.score += stepEvac * 2; }
+        }
+      });
 
       // Auto repair trains
       const nextRep = [];
@@ -640,10 +737,12 @@
 
       state.trains.forEach(t => {
         const [px, py] = toPx(t.x, t.y);
-        const col = t.damaged > 0 ? '#ef4444' : t.threat ? '#facc15' : t.cat === 'EL' ? '#22d3ee' : '#10b981';
+        const col = t.damaged > 0 ? '#ef4444' : t.threat ? '#facc15' : t.boost ? '#facc15' : t.dwell > 0 ? '#22d3ee' : t.cat === 'EL' ? '#22d3ee' : '#10b981';
         ctx.fillStyle = col; ctx.fillRect(px-11, py-6, 22, 12);
         ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
-        ctx.fillText(t.cat === 'EL' ? `${t.num} ЕЛ` : t.num, px, py - 11);
+        ctx.fillText((t.boost ? '⚡ ' : '') + (t.cat === 'EL' ? `${t.num} ЕЛ` : t.num), px, py - 11);
+        if (t.evacNow) { ctx.fillStyle = '#10b981'; ctx.fillText(`ЕВАК ${t.evacPax}`, px, py + 18); }
+        else if (t.dwell > 0) { ctx.fillStyle = '#22d3ee'; ctx.fillText(`СТ.${Math.ceil(t.dwell)}хв`, px, py + 18); }
       });
 
       state.targets.forEach(tg => {
@@ -676,6 +775,7 @@
 
     function updateUi() {
       if (!state.diff) return;
+      document.getElementById('clockEl').textContent = `🕒 ${fmtClock(state.gameTimeMin)}`;
       const wb = document.getElementById('waveBadge');
       if (state.phase === 'BREAK') { wb.className = 'badge calm'; wb.textContent = `ВІДБІЙ ${Math.ceil(state.breakTimer)}с`; }
       else if (state.alertLevel === 'RED') { wb.className = 'badge red'; wb.textContent = `ЧЕРВОНА ≤70км • ХВ.${state.wave}`; }
@@ -689,26 +789,32 @@
       bar.style.width = `${state.integrity}%`;
       bar.style.background = state.integrity >= 60 ? '#10b981' : state.integrity >= 30 ? '#facc15' : '#ef4444';
 
-      const thCount = state.trains.filter(t => t.threat && !t.stop && t.damaged <= 0).length;
+      const thCount = state.trains.filter(t => t.threat && !t.stop && t.dwell <= 0 && t.damaged <= 0).length;
       const stopAll = document.getElementById('stopThreatBtn');
       stopAll.style.display = thCount > 0 ? 'inline-block' : 'none';
       stopAll.textContent = `СТОП ЗАГРОЗА (${thCount})`;
 
       const sorted = [...state.trains].sort((a,b) => (b.threat - a.threat) || (b.damaged - a.damaged));
-      document.getElementById('board').innerHTML = sorted.map(t => `
+      document.getElementById('board').innerHTML = sorted.map(t => {
+        const kmh = t.damaged > 0 ? 'РЕМОНТ' : t.dwell > 0 ? `Ст.${t.station} ${Math.ceil(t.dwell)}хв` : t.stop ? 'СТОП' : (t.boost ? '⚡' : '') + Math.round(t.speedFrac*(t.cat==='EL'?85:140)*(t.boost?1.48:1)) + ' км/г';
+        const evac = t.evacNow ? ` • Евак:${t.evacPax}` : '';
+        return `
         <div class="train-row ${t.threat ? 'threat' : ''}" onclick="focusTrain('${t.id}')">
           <div class="train-meta">
             <span class="train-num">
               <span class="cat-tag ${t.cat === 'EL' ? 'el' : 'ex'}">${t.cat === 'EL' ? 'ЕЛЕКТР' : 'ЕКСПР'}</span>
               ${t.num} ${t.name}
             </span>
-            <span class="train-sub">${t.damaged > 0 ? 'РЕМОНТ' : t.stop ? 'СТОП' : Math.round(t.speedFrac*(t.cat==='EL'?85:140))+' км/год'} • 👥${t.pax} • ${Math.floor(t.delay)>0 ? '+'+Math.floor(t.delay)+' хв' : 'Вчасно'}</span>
+            <span class="train-sub">${kmh} • 👥${t.pax}${evac} • ${Math.floor(t.delay)>0 ? '+'+Math.floor(t.delay)+' хв' : 'Вчасно'}</span>
           </div>
-          <button class="${t.stop ? 'go' : 'stop'}" onclick="event.stopPropagation();toggleTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>
-            ${t.damaged > 0 ? 'РЕМОНТ' : t.stop ? 'РУХ' : 'СТОП'}
-          </button>
-        </div>
-      `).join('');
+          <div style="display:flex;gap:4px;">
+            <button style="background:${t.boost?'#facc15':'#182a48'};color:${t.boost?'#070e1a':'#facc15'};padding:6px 8px;" onclick="event.stopPropagation();boostTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>⚡</button>
+            <button class="${t.stop ? 'go' : 'stop'}" onclick="event.stopPropagation();toggleTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>
+              ${t.damaged > 0 ? 'РЕМ' : t.stop ? 'РУХ' : 'СТОП'}
+            </button>
+          </div>
+        </div>`;
+      }).join('');
 
       document.getElementById('pvoShop').innerHTML = pvoShopDefs.map(p => `
         <button class="unit-btn ${state.armedPvo === p.id ? 'armed' : ''}" onclick="armPvo('${p.id}')" ${state.coins < p.cost ? 'disabled' : ''}>
@@ -724,10 +830,41 @@
           <span style="font-size:10px;color:#94a3b8;">${cd > 0 ? Math.ceil(cd) + 'с' : u.desc}</span>
         </button>`;
       }).join('');
+
+      if (document.getElementById('schedModal').style.display === 'flex') renderSchedule();
+    }
+
+    function renderSchedule() {
+      document.getElementById('schedClockEl').textContent = `🕒 ${fmtClock(state.gameTimeMin)}`;
+      document.getElementById('schedBody').innerHTML = state.trains.map(t => {
+        const ord = t.dir >= 0 ? t.stops : [...t.stops].reverse();
+        let plan = t.legStart;
+        const rows = ord.map((s, i) => {
+          if (i > 0) {
+            const prev = ord[i-1];
+            plan += Math.abs(s.p - prev.p) / t.baseSpeed + (prev.t ? 0 : prev.d);
+          }
+          const passed = t.dir >= 0 ? t.prog > s.p + 0.015 : t.prog < s.p - 0.015;
+          const dwellNow = t.dwell > 0 && t.station === s.n;
+          const eta = dwellNow ? `Стоїть (${Math.ceil(t.dwell)} хв)` : passed ? 'Проїхав' : `Очік. ${fmtClock(state.gameTimeMin + t.dwell + Math.abs(s.p - t.prog)/(t.baseSpeed*(t.boost?1.48:1)))}`;
+          return `<div style="display:flex;justify-content:space-between;font-size:11px;font-family:monospace;padding:2px 0;color:${dwellNow?'#facc15':passed?'#64748b':'#f1f5f9'}">
+            <span>${s.n} (${s.t?'кінц. 10хв':'ст. '+s.d+'хв'})</span>
+            <span>План ${fmtClock(plan)} • ${eta}</span>
+          </div>`;
+        }).join('');
+        return `<div style="background:var(--surface-low);border:1px solid var(--border);border-radius:10px;padding:8px;">
+          <div style="display:flex;justify-content:space-between;font-family:monospace;font-size:12px;color:var(--gold);margin-bottom:4px;">
+            <b>${t.num} ${t.name}</b>
+            <span style="color:${Math.floor(t.delay)>0?'#facc15':'#10b981'}">${Math.floor(t.delay)>0?'+'+Math.floor(t.delay)+' хв':'Вчасно'}</span>
+          </div>
+          ${rows}
+        </div>`;
+      }).join('');
     }
 
     window.focusTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && state.diff) [state.camX, state.camY] = clampCam(tr.x, tr.y, state.diff.scale); };
-    window.toggleTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) tr.stop = !tr.stop; };
+    window.toggleTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) { tr.stop = !tr.stop; if (tr.stop) tr.boost = false; } };
+    window.boostTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) { tr.boost = !tr.boost; if (tr.boost) { tr.stop = false; tr.dwell = 0; tr.station = null; tr.isTerm = false; } } };
     window.armUnit = id => { state.armedPvo = null; state.armed = state.armed === id ? null : id; };
     window.armPvo = id => { state.armed = null; state.armedPvo = state.armedPvo === id ? null : id; };
 
@@ -779,7 +916,8 @@
     });
 
     document.getElementById('centerCamBtn').onclick = () => { state.camX = 0.5; state.camY = 0.46; };
-    document.getElementById('stopThreatBtn').onclick = () => { state.trains.forEach(t => { if (t.threat && t.damaged <= 0) t.stop = true; }); };
+    document.getElementById('schedBtn').onclick = () => { document.getElementById('schedModal').style.display = 'flex'; renderSchedule(); };
+    document.getElementById('stopThreatBtn').onclick = () => { state.trains.forEach(t => { if (t.threat && t.damaged <= 0) { t.stop = true; t.boost = false; } }); };
     document.getElementById('pauseBtn').onclick = () => { state.paused = !state.paused; };
     document.getElementById('restartBtn').onclick = () => { document.getElementById('diffModal').style.display = 'flex'; };
 

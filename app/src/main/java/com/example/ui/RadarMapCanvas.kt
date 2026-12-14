@@ -743,13 +743,15 @@ private fun DrawScope.drawTrainMarker(
     val statusColor = when {
         train.status == TrainStatus.DAMAGED -> UzAlertRed
         train.isThreatened -> if (pulsePhase < 0.5f) UzAlertRedBright else UzGoldAmber
+        train.status == TrainStatus.BOOSTED -> UzGoldAmber
+        train.status == TrainStatus.AT_STATION -> UzRadarCyan
         train.status == TrainStatus.STOPPED -> UzRadarCyan
         train.status == TrainStatus.BRAKING -> UzGoldAmber
         isElektrycka -> UzRadarCyan
         else -> UzSafeGreen
     }
 
-    if (train.isThreatened || isSelected) {
+    if (train.isThreatened || isSelected || train.status == TrainStatus.AT_STATION) {
         drawCircle(
             color = statusColor.copy(alpha = if (train.isThreatened) 0.26f else 0.16f),
             radius = if (train.isThreatened) 23f + pulsePhase * 7f else 20f,
@@ -763,19 +765,49 @@ private fun DrawScope.drawTrainMarker(
         )
     }
 
+    // Animated passenger evacuation dots stepping off stopped threatened trains
+    if (train.isEvacuating) {
+        for (i in 0 until 5) {
+            val ang = (i * 1.25f) + pulsePhase * 1.4f
+            val r = 14f + pulsePhase * 18f + (i % 2) * 4f
+            val dotPos = Offset(center.x + cos(ang) * r, center.y + sin(ang) * r)
+            drawCircle(
+                color = UzSafeGreen.copy(alpha = (1f - pulsePhase * 0.6f)),
+                radius = 3.2f,
+                center = dotPos,
+            )
+        }
+    }
+
     val deg = (train.angleRad * 180f / PI.toFloat())
     val bodyW = if (isElektrycka) 22f else 30f
     val bodyH = if (isElektrycka) 12f else 14f
 
     rotate(degrees = deg, pivot = center) {
-        if (train.status == TrainStatus.MOVING) {
+        if (train.status == TrainStatus.MOVING || train.status == TrainStatus.BOOSTED) {
             val beam = Path().apply {
                 moveTo(center.x + bodyW * 0.4f, center.y)
-                lineTo(center.x + bodyW * 1.15f, center.y - 8f)
-                lineTo(center.x + bodyW * 1.15f, center.y + 8f)
+                lineTo(center.x + bodyW * (if (train.isBoosted) 1.45f else 1.15f), center.y - 8f)
+                lineTo(center.x + bodyW * (if (train.isBoosted) 1.45f else 1.15f), center.y + 8f)
                 close()
             }
-            drawPath(beam, color = UzGoldAmber.copy(alpha = 0.22f))
+            drawPath(beam, color = UzGoldAmber.copy(alpha = if (train.isBoosted) 0.36f else 0.22f))
+        }
+        if (train.isBoosted) {
+            drawLine(
+                color = UzGoldAmber.copy(alpha = 0.85f),
+                start = Offset(center.x - bodyW * 0.55f, center.y - 3f),
+                end = Offset(center.x - bodyW * 1.15f, center.y - 3f),
+                strokeWidth = 2.4f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = UzRadarCyan.copy(alpha = 0.85f),
+                start = Offset(center.x - bodyW * 0.55f, center.y + 3f),
+                end = Offset(center.x - bodyW * 1.15f, center.y + 3f),
+                strokeWidth = 2.4f,
+                cap = StrokeCap.Round,
+            )
         }
         drawRoundRect(
             color = UzNightBg,
@@ -802,12 +834,34 @@ private fun DrawScope.drawTrainMarker(
     }
 
     labelPaint.color = statusColor.toArgb()
+    val tagText = when {
+        train.isBoosted -> "⚡ ${train.number}"
+        isElektrycka -> "${train.number} ЕЛ"
+        else -> train.number
+    }
     drawContext.canvas.nativeCanvas.drawText(
-        if (isElektrycka) "${train.number} ЕЛ" else train.number,
+        tagText,
         center.x,
         center.y - 20f,
         labelPaint,
     )
+    if (train.isEvacuating) {
+        labelPaint.color = UzSafeGreen.toArgb()
+        drawContext.canvas.nativeCanvas.drawText(
+            "ЕВАК ${train.evacuatedPassengers}",
+            center.x,
+            center.y + 28f,
+            labelPaint,
+        )
+    } else if (train.status == TrainStatus.AT_STATION) {
+        labelPaint.color = UzRadarCyan.toArgb()
+        drawContext.canvas.nativeCanvas.drawText(
+            "СТ.${kotlin.math.ceil(train.stationDwellMinutes).toInt()}хв",
+            center.x,
+            center.y + 28f,
+            labelPaint,
+        )
+    }
 }
 
 private fun DrawScope.drawAerialTarget(

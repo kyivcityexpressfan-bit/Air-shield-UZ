@@ -106,6 +106,12 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.EASY,
             baseCruiseSpeed = 0.056f,
             basePassengers = 540,
+            stops = listOf(
+                CorridorStop("Київ-Пас.", 0.0f, 10, true),
+                CorridorStop("Житомир-В.", 0.36f, 2, false),
+                CorridorStop("Красне", 0.78f, 1, false),
+                CorridorStop("Львів-Гол.", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "kyiv_kharkiv",
@@ -116,6 +122,12 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.EASY,
             baseCruiseSpeed = 0.058f,
             basePassengers = 610,
+            stops = listOf(
+                CorridorStop("Київ-Пас.", 0.0f, 10, true),
+                CorridorStop("Гребінка", 0.33f, 2, false),
+                CorridorStop("Полтава-К.", 0.52f, 3, false),
+                CorridorStop("Харків-Пас.", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "el_kyiv_fastiv",
@@ -126,6 +138,12 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.EASY,
             baseCruiseSpeed = 0.042f,
             basePassengers = 380,
+            stops = listOf(
+                CorridorStop("Київ-Прим.", 0.0f, 10, true),
+                CorridorStop("с. Мотовилівка", 0.30f, 1, false),
+                CorridorStop("Фастів", 0.50f, 2, false),
+                CorridorStop("Вінниця", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "el_dnipro_kharkiv",
@@ -136,6 +154,12 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.EASY,
             baseCruiseSpeed = 0.040f,
             basePassengers = 320,
+            stops = listOf(
+                CorridorStop("Дніпро-Гол.", 0.0f, 10, true),
+                CorridorStop("с. Роздори", 0.45f, 2, false),
+                CorridorStop("Люботин", 0.80f, 1, false),
+                CorridorStop("Харків-Лев.", 1.0f, 10, true),
+            ),
         ),
 
         // --- MEDIUM (+5 trains = 9 total) ---
@@ -148,6 +172,12 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.MEDIUM,
             baseCruiseSpeed = 0.055f,
             basePassengers = 580,
+            stops = listOf(
+                CorridorStop("Київ-Пас.", 0.0f, 10, true),
+                CorridorStop("Знам'янка", 0.50f, 3, false),
+                CorridorStop("Трикрати", 0.82f, 2, false),
+                CorridorStop("Одеса-Гол.", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "dnipro_zp",
@@ -158,6 +188,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.MEDIUM,
             baseCruiseSpeed = 0.044f,
             basePassengers = 410,
+            stops = listOf(
+                CorridorStop("Дніпро-Гол.", 0.0f, 10, true),
+                CorridorStop("Синельникове", 0.50f, 2, false),
+                CorridorStop("Запоріжжя-1", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "vinnytsia_dnipro",
@@ -168,6 +203,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.MEDIUM,
             baseCruiseSpeed = 0.052f,
             basePassengers = 490,
+            stops = listOf(
+                CorridorStop("Вінниця", 0.0f, 10, true),
+                CorridorStop("Знам'янка", 0.54f, 3, false),
+                CorridorStop("Дніпро-Гол.", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "el_lviv_stryi",
@@ -178,6 +218,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.MEDIUM,
             baseCruiseSpeed = 0.045f,
             basePassengers = 290,
+            stops = listOf(
+                CorridorStop("Львів-Прим.", 0.0f, 10, true),
+                CorridorStop("Миколаїв-Дн.", 0.50f, 1, false),
+                CorridorStop("Стрий", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "el_kyiv_zhytomyr",
@@ -188,6 +233,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.MEDIUM,
             baseCruiseSpeed = 0.043f,
             basePassengers = 340,
+            stops = listOf(
+                CorridorStop("Київ-Волин.", 0.0f, 10, true),
+                CorridorStop("с. Бородянка", 0.50f, 2, false),
+                CorridorStop("Житомир", 1.0f, 10, true),
+            ),
         ),
 
         // --- HARD (+6 trains = 15 total) ---
@@ -200,6 +250,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.HARD,
             baseCruiseSpeed = 0.044f,
             basePassengers = 310,
+            stops = listOf(
+                CorridorStop("Київ-Дарн.", 0.0f, 10, true),
+                CorridorStop("Ніжин", 0.52f, 2, false),
+                CorridorStop("Чернігів", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "kharkiv_sumy",
@@ -210,6 +265,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.HARD,
             baseCruiseSpeed = 0.043f,
             basePassengers = 260,
+            stops = listOf(
+                CorridorStop("Харків-Пас.", 0.0f, 10, true),
+                CorridorStop("Богодухів", 0.50f, 2, false),
+                CorridorStop("Суми", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "kyiv_rivne",
@@ -220,6 +280,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.HARD,
             baseCruiseSpeed = 0.056f,
             basePassengers = 510,
+            stops = listOf(
+                CorridorStop("Київ-Пас.", 0.0f, 10, true),
+                CorridorStop("Коростень", 0.46f, 2, false),
+                CorridorStop("Рівне", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "dnipro_kryvyi_rih",
@@ -230,6 +295,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.HARD,
             baseCruiseSpeed = 0.045f,
             basePassengers = 395,
+            stops = listOf(
+                CorridorStop("Дніпро-Гол.", 0.0f, 10, true),
+                CorridorStop("Верхівцеве", 0.50f, 2, false),
+                CorridorStop("Кривий Ріг", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "odesa_mykolaiv",
@@ -240,6 +310,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.HARD,
             baseCruiseSpeed = 0.044f,
             basePassengers = 275,
+            stops = listOf(
+                CorridorStop("Одеса-Сх.", 0.0f, 10, true),
+                CorridorStop("Коблеве", 0.50f, 1, false),
+                CorridorStop("Миколаїв", 1.0f, 10, true),
+            ),
         ),
         RailwayCorridor(
             id = "lviv_if",
@@ -250,6 +325,11 @@ object UkraineRailMap {
             minDifficulty = DifficultyLevel.HARD,
             baseCruiseSpeed = 0.042f,
             basePassengers = 330,
+            stops = listOf(
+                CorridorStop("Львів-Прим.", 0.0f, 10, true),
+                CorridorStop("Ходорів", 0.52f, 2, false),
+                CorridorStop("Ів.-Франківськ", 1.0f, 10, true),
+            ),
         ),
     )
 }

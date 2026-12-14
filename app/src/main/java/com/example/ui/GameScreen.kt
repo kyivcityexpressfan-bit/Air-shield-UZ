@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -70,6 +71,7 @@ import com.example.game.DifficultyLevel
 import com.example.game.GameEngineViewModel
 import com.example.game.GameUiState
 import com.example.game.WavePhase
+import com.example.game.formatGameClock
 import com.example.ui.theme.UzAlertRed
 import com.example.ui.theme.UzAlertRedContainer
 import com.example.ui.theme.UzAzurePrimary
@@ -95,6 +97,7 @@ fun GameScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     var showGuide by remember { mutableStateOf(false) }
+    var showSchedule by remember { mutableStateOf(false) }
     var lastHitsCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(state.hitsTaken) {
@@ -124,6 +127,7 @@ fun GameScreen(
                 TopTacticalHud(
                     state = state,
                     onTogglePause = viewModel::togglePause,
+                    onOpenSchedule = { showSchedule = true },
                     onOpenGuide = { showGuide = true },
                     onOpenLeaderboard = onOpenLeaderboard,
                 )
@@ -211,7 +215,9 @@ fun GameScreen(
                                 selectedTrainId = state.selectedTrainId,
                                 onSelectAndFocusTrain = viewModel::selectAndFocusTrain,
                                 onToggleStop = viewModel::toggleTrainStop,
+                                onToggleBoost = viewModel::toggleTrainBoost,
                                 onEmergencyStopThreatened = viewModel::emergencyStopAllThreatened,
+                                onOpenSchedule = { showSchedule = true },
                                 modifier = Modifier.weight(1f),
                             )
                             SpecialUnitsBar(
@@ -241,7 +247,9 @@ fun GameScreen(
                         selectedTrainId = state.selectedTrainId,
                         onSelectAndFocusTrain = viewModel::selectAndFocusTrain,
                         onToggleStop = viewModel::toggleTrainStop,
+                        onToggleBoost = viewModel::toggleTrainBoost,
                         onEmergencyStopThreatened = viewModel::emergencyStopAllThreatened,
+                        onOpenSchedule = { showSchedule = true },
                     )
                     SpecialUnitsBar(
                         coins = state.coins,
@@ -322,6 +330,16 @@ fun GameScreen(
                 state = state,
                 onRestart = { viewModel.openDifficultyPicker() },
                 onOpenLeaderboard = onOpenLeaderboard,
+            )
+        }
+
+        if (showSchedule) {
+            TrainScheduleDialog(
+                trains = state.trains,
+                gameTimeMinutes = state.gameTimeMinutes,
+                onFocusTrain = viewModel::selectAndFocusTrain,
+                onToggleBoost = viewModel::toggleTrainBoost,
+                onDismiss = { showSchedule = false },
             )
         }
 
@@ -433,6 +451,7 @@ private fun DifficultyPickerOverlay(
 private fun TopTacticalHud(
     state: GameUiState,
     onTogglePause: () -> Unit,
+    onOpenSchedule: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenLeaderboard: () -> Unit,
 ) {
@@ -515,14 +534,26 @@ private fun TopTacticalHud(
                             }
                         }
                         Text(
-                            text = "Пасажирів врятовано: ${state.passengersSaved} • Цілей: ${state.targets.size}",
+                            text = "🕒 ${formatGameClock(state.gameTimeMinutes)} • Евак/пас: ${state.passengersSaved}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = UzTextSecondary,
+                            color = UzRadarCyan,
                         )
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenSchedule,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("hud_schedule_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Schedule,
+                            contentDescription = "Графік руху поїздів",
+                            tint = UzGoldAmber,
+                        )
+                    }
                     IconButton(
                         onClick = onOpenGuide,
                         modifier = Modifier

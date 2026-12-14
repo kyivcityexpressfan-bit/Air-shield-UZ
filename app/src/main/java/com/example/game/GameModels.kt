@@ -1,8 +1,17 @@
 package com.example.game
 
 import androidx.compose.ui.geometry.Offset
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
+
+fun formatGameClock(totalMinutes: Float): String {
+    val wrapped = ((totalMinutes.toInt() % 1440) + 1440) % 1440
+    val hh = wrapped / 60
+    val mm = wrapped % 60
+    return String.format(Locale.US, "%02d:%02d", hh, mm)
+}
 
 enum class DifficultyLevel(
     val title: String,
@@ -104,6 +113,13 @@ data class InfrastructureObject(
     val isOffline: Boolean get() = hp <= 0
 }
 
+data class CorridorStop(
+    val stationName: String,
+    val progress: Float,
+    val dwellMinutes: Int,
+    val isTerminus: Boolean,
+)
+
 data class RailwayCorridor(
     val id: String,
     val routeName: String,
@@ -113,7 +129,11 @@ data class RailwayCorridor(
     val minDifficulty: DifficultyLevel,
     val baseCruiseSpeed: Float,
     val basePassengers: Int,
+    val stops: List<CorridorStop>,
 ) {
+    fun orderedStops(direction: Int): List<CorridorStop> =
+        if (direction >= 0) stops else stops.asReversed()
+
     fun positionAt(progress: Float): Offset {
         if (points.size < 2) return points.firstOrNull() ?: Offset.Zero
         val clamped = progress.coerceIn(0f, 1f)
@@ -143,8 +163,10 @@ data class RailwayCorridor(
 
 enum class TrainStatus(val label: String) {
     MOVING("РУХ"),
+    BOOSTED("ПРИСКОРЕННЯ"),
     BRAKING("ГАЛЬМУВАННЯ"),
     STOPPED("СТОП"),
+    AT_STATION("НА СТАНЦІЇ"),
     DAMAGED("ПРИЛІТ! РЕМОНТ"),
 }
 
@@ -161,7 +183,17 @@ data class TrainState(
     val passengerCount: Int,
     val delayMinutes: Float = 0f,
     val commandedStop: Boolean,
+    val isBoosted: Boolean = false,
     val status: TrainStatus,
+    val stationDwellMinutes: Float = 0f,
+    val currentStationName: String? = null,
+    val isTerminusDwell: Boolean = false,
+    val lastServedStopProgress: Float = -1f,
+    val evacuatedPassengers: Int = 0,
+    val isEvacuating: Boolean = false,
+    val legStartGameMinutes: Float = 480f,
+    val nextStationName: String = "",
+    val etaToNextStationMinutes: Int = 0,
     val damagedTimerSec: Float = 0f,
     val isThreatened: Boolean = false,
     val threatEtaSec: Float? = null,
@@ -171,8 +203,11 @@ data class TrainState(
 ) {
     val displayKmh: Int
         get() = when (status) {
-            TrainStatus.DAMAGED -> 0
-            TrainStatus.STOPPED -> 0
+            TrainStatus.DAMAGED, TrainStatus.STOPPED, TrainStatus.AT_STATION -> 0
+            TrainStatus.BOOSTED -> {
+                val topKmh = if (category == TrainCategory.EXPRESS) 140f else 85f
+                (speedFraction * topKmh * 1.48f).toInt()
+            }
             else -> {
                 val topKmh = if (category == TrainCategory.EXPRESS) 140f else 85f
                 (speedFraction * topKmh).toInt()
@@ -246,6 +281,7 @@ enum class TargetType(
 
 enum class TargetAimKind {
     TRAIN,
+    CITY,
     INFRASTRUCTURE,
     TRANSIT,
 }
@@ -261,6 +297,7 @@ data class AerialTarget(
     val targetX: Float,
     val targetY: Float,
     val targetTrainId: String? = null,
+    val targetCityId: String? = null,
     val targetInfraId: String? = null,
     val distanceKm: Float = 120f,
     val hp: Float,
@@ -268,6 +305,7 @@ data class AerialTarget(
     val jammedSlowFactor: Float = 1f,
 ) {
     val isAimedAtTrain: Boolean get() = aimKind == TargetAimKind.TRAIN
+    val isAimedAtCity: Boolean get() = aimKind == TargetAimKind.CITY
     val isAimedAtInfra: Boolean get() = aimKind == TargetAimKind.INFRASTRUCTURE
     fun distanceToTarget(): Float = hypot(targetX - x, targetY - y)
 }
@@ -406,6 +444,8 @@ data class GameUiState(
     val alertLevel: AlertLevel = AlertLevel.CALM,
     val phaseRemainingSec: Float = 0f,
     val remainingWaveSpawns: Int = 0,
+    val railTargetsBudgetRemaining: Int = 2,
+    val gameTimeMinutes: Float = 480f,
     val score: Int = 0,
     val coins: Int = 120,
     val totalCoinsEarned: Int = 0,
