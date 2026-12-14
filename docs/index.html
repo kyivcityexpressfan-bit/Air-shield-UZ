@@ -30,13 +30,7 @@
       justify-content: center;
       padding: 12px;
     }
-    .app {
-      width: 100%;
-      max-width: 1120px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
+    .app { width: 100%; max-width: 1160px; display: flex; flex-direction: column; gap: 10px; }
     .hud {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -50,14 +44,14 @@
     }
     .brand { display: flex; align-items: center; gap: 10px; }
     .badge {
-      background: rgba(59, 130, 246, 0.22);
-      border: 1px solid var(--azure);
-      color: var(--cyan);
-      padding: 4px 10px;
+      padding: 5px 10px;
       border-radius: 8px;
       font-family: monospace;
       font-weight: 700;
+      font-size: 13px;
     }
+    .badge.alert { background: rgba(239,68,68,0.2); border: 1px solid var(--red); color: var(--red); }
+    .badge.calm { background: rgba(16,185,129,0.2); border: 1px solid var(--green); color: var(--green); }
     .score { font-family: monospace; font-size: 22px; font-weight: 800; color: var(--gold); }
     .integrity-wrap { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 8px; font-family: monospace; font-size: 12px; }
     .bar { flex: 1; height: 8px; background: var(--surface-low); border-radius: 4px; overflow: hidden; }
@@ -71,6 +65,7 @@
       border-radius: 16px;
       overflow: hidden;
       aspect-ratio: 4 / 3;
+      user-select: none;
     }
     canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
     .panel {
@@ -81,22 +76,27 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      max-height: 640px;
     }
     .panel-title { font-family: monospace; font-weight: 700; color: var(--gold); font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
-    .board-list { display: flex; flex-direction: column; gap: 6px; }
+    .board-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 250px; padding-right: 2px; }
     .train-row {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 8px 10px;
+      padding: 7px 10px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
+      cursor: pointer;
     }
     .train-row.threat { border-color: var(--red); background: rgba(239, 68, 68, 0.14); }
     .train-meta { display: flex; flex-direction: column; gap: 2px; }
-    .train-num { font-family: monospace; color: var(--gold); font-weight: 700; font-size: 13px; }
+    .train-num { font-family: monospace; color: var(--gold); font-weight: 700; font-size: 12px; display:flex; align-items:center; gap:5px; }
+    .cat-tag { font-size: 10px; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
+    .cat-tag.el { background: rgba(34,211,238,0.18); color: var(--cyan); }
+    .cat-tag.ex { background: rgba(59,130,246,0.22); color: #93c5fd; }
     .train-sub { font-size: 11px; color: var(--muted); font-family: monospace; }
     button {
       border: none;
@@ -124,16 +124,29 @@
     .unit-btn.armed { border-color: var(--gold); background: rgba(250, 204, 21, 0.14); }
     .lb-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 12px; }
     .lb-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: monospace; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(7,14,26,0.88);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20;
+    }
+    .modal {
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px;
+      max-width: 520px; width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .diff-card {
+      background: var(--surface-low); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    }
+    .diff-card:hover { border-color: var(--gold); }
   </style>
 </head>
 <body>
   <div class="app">
     <div class="hud">
       <div class="brand">
-        <span class="badge" id="levelBadge">РІВ. 1</span>
+        <span class="badge alert" id="waveBadge">ТРИВОГА • ХВ. 1</span>
         <div>
           <div style="font-weight:800;font-size:15px;">МОНІТОРИНГОВА ГРУПА УЗ</div>
-          <div style="font-size:11px;color:var(--muted);">Веб-версія для GitHub Pages</div>
+          <div style="font-size:11px;color:var(--muted);" id="diffSub">Легкий режим • Мапа 1x</div>
         </div>
       </div>
       <div class="score" id="scoreEl">0</div>
@@ -143,30 +156,31 @@
       </div>
       <div style="display:flex;gap:8px;">
         <button id="pauseBtn">ПАУЗА</button>
-        <button id="restartBtn" style="background:#1e3a5f;">ЗАНОВО</button>
+        <button id="restartBtn" style="background:#1e3a5f;">МАПА / ЗАНОВО</button>
       </div>
     </div>
 
     <div class="main-grid">
       <div class="radar-wrap">
-        <canvas id="radar" width="800" height="600"></canvas>
+        <canvas id="radar" width="840" height="630"></canvas>
+        <button id="centerCamBtn" style="display:none;position:absolute;right:10px;bottom:10px;background:rgba(17,31,54,0.9);border:1px solid var(--cyan);color:var(--cyan);font-size:11px;padding:6px 10px;">ЦЕНТР МАПИ</button>
       </div>
 
       <div class="panel">
         <div class="panel-title">
-          <span>ТАБЛО ПОЇЗДІВ УЗ</span>
+          <span>ТАБЛО ПОЇЗДІВ ТА ЕЛЕКТРИЧОК</span>
           <button id="stopThreatBtn" class="stop" style="display:none;padding:4px 8px;">СТОП ЗАГРОЗА</button>
         </div>
         <div class="board-list" id="board"></div>
 
-        <div class="panel-title" style="margin-top:4px;">
-          <span>СПЕЦТЕХНІКА (ОБЕРІТЬ І ТИЦЬНІТЬ НА РАДАР)</span>
+        <div class="panel-title">
+          <span>СПЕЦТЕХНІКА (ОБЕРІТЬ І НАТИСНІТЬ НА МАПУ)</span>
         </div>
         <div class="units" id="units"></div>
 
         <div class="lb-box">
           <div class="panel-title" style="margin-bottom:6px;">
-            <span>ЛОКАЛЬНИЙ РЕЙТИНГ (GITHUB PAGES)</span>
+            <span>ТАБЛИЦЯ ЛІДЕРІВ (ВЕБ)</span>
           </div>
           <div id="lbList"></div>
         </div>
@@ -174,33 +188,84 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="diffModal">
+    <div class="modal">
+      <div style="font-family:monospace;font-size:18px;font-weight:800;color:var(--gold);">ОБЕРІТЬ СКЛАДНІСТЬ ТА МАПУ</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.45;">
+        Тривоги йдуть хвилями (Хв.1: БПЛА → Хв.2: +Реактивні → Хв.3: +Ракети) з перервами по 15 секунд. Не всі цілі летять на поїзди — слідкуйте за вектором загрози!
+      </div>
+      <div class="diff-card" style="border-color:rgba(16,185,129,0.7);" onclick="chooseDifficulty('EASY')">
+        <div>
+          <div style="color:var(--green);font-weight:800;font-family:monospace;">ЛЕГКИЙ</div>
+          <div style="font-size:12px;color:var(--text);">Звичайна мапа 1x • 4 поїзди (експреси + електрички)</div>
+        </div>
+        <span style="color:var(--green);font-family:monospace;font-weight:800;">СТАРТ</span>
+      </div>
+      <div class="diff-card" style="border-color:rgba(250,204,21,0.7);" onclick="chooseDifficulty('MEDIUM')">
+        <div>
+          <div style="color:var(--gold);font-weight:800;font-family:monospace;">СЕРЕДНІЙ</div>
+          <div style="font-size:12px;color:var(--text);">Збільшена мапа 1.6x (тягніть мишею) • 9 поїздів</div>
+        </div>
+        <span style="color:var(--gold);font-family:monospace;font-weight:800;">СТАРТ</span>
+      </div>
+      <div class="diff-card" style="border-color:rgba(239,68,68,0.7);" onclick="chooseDifficulty('HARD')">
+        <div>
+          <div style="color:var(--red);font-weight:800;font-family:monospace;">СКЛАДНИЙ</div>
+          <div style="font-size:12px;color:var(--text);">Величезна мапа 2.3x • 15 поїздів по всій Україні</div>
+        </div>
+        <span style="color:var(--red);font-family:monospace;font-weight:800;">СТАРТ</span>
+      </div>
+    </div>
+  </div>
+
   <script>
     const canvas = document.getElementById('radar');
     const ctx = canvas.getContext('2d');
+    const DIFFS = {
+      EASY: { title: 'Легкий', scale: 1.0, maxTrains: 4, spdMult: 0.85, scoreMult: 1.0, baseSpawns: 5 },
+      MEDIUM: { title: 'Середній', scale: 1.6, maxTrains: 9, spdMult: 1.0, scoreMult: 1.3, baseSpawns: 7 },
+      HARD: { title: 'Складний', scale: 2.3, maxTrains: 15, spdMult: 1.15, scoreMult: 1.75, baseSpawns: 10 },
+    };
     const corridors = [
-      { id: 'kl', num: '№ 715', name: 'Київ — Львів', lvl: 1, pts: [[0.50,0.24],[0.32,0.30],[0.14,0.34]] },
-      { id: 'kh', num: '№ 724', name: 'Київ — Харків', lvl: 1, pts: [[0.50,0.24],[0.67,0.25],[0.84,0.27]] },
-      { id: 'ko', num: '№ 105', name: 'Київ — Одеса', lvl: 2, pts: [[0.50,0.24],[0.47,0.53],[0.48,0.80]] },
-      { id: 'dz', num: '№ 038', name: 'Дніпро — Запоріжжя', lvl: 3, pts: [[0.74,0.52],[0.77,0.61],[0.79,0.70]] },
-      { id: 'vd', num: '№ 086', name: 'Вінниця — Дніпро', lvl: 4, pts: [[0.35,0.44],[0.55,0.49],[0.74,0.52]] }
+      { id: 'kl', num: '№ 715', name: 'Київ — Львів', cat: 'EX', min: 0, spd: 0.056, pts: [[0.50,0.24],[0.32,0.30],[0.14,0.34]] },
+      { id: 'kh', num: '№ 724', name: 'Київ — Харків', cat: 'EX', min: 0, spd: 0.058, pts: [[0.50,0.24],[0.68,0.34],[0.84,0.27]] },
+      { id: 'kf', num: '№ 6012', name: 'Київ — Фастів', cat: 'EL', min: 0, spd: 0.042, pts: [[0.50,0.24],[0.44,0.31],[0.35,0.44]] },
+      { id: 'dh', num: '№ 6508', name: 'Дніпро — Харків', cat: 'EL', min: 0, spd: 0.040, pts: [[0.74,0.52],[0.79,0.40],[0.84,0.27]] },
+      { id: 'ko', num: '№ 105', name: 'Київ — Одеса', cat: 'EX', min: 1, spd: 0.055, pts: [[0.50,0.24],[0.45,0.54],[0.48,0.80]] },
+      { id: 'dz', num: '№ 6504', name: 'Дніпро — Запоріжжя', cat: 'EL', min: 1, spd: 0.044, pts: [[0.74,0.52],[0.77,0.61],[0.79,0.70]] },
+      { id: 'vd', num: '№ 086', name: 'Вінниця — Дніпро', cat: 'EX', min: 1, spd: 0.052, pts: [[0.35,0.44],[0.55,0.49],[0.74,0.52]] },
+      { id: 'ls', num: '№ 6108', name: 'Львів — Стрий', cat: 'EL', min: 1, spd: 0.045, pts: [[0.14,0.34],[0.13,0.41],[0.12,0.48]] },
+      { id: 'kz', num: '№ 6414', name: 'Київ — Житомир', cat: 'EL', min: 1, spd: 0.043, pts: [[0.50,0.24],[0.44,0.25],[0.38,0.27]] },
+      { id: 'kc', num: '№ 6802', name: 'Київ — Чернігів', cat: 'EL', min: 2, spd: 0.044, pts: [[0.50,0.24],[0.53,0.18],[0.55,0.13]] },
+      { id: 'hs', num: '№ 6204', name: 'Харків — Суми', cat: 'EL', min: 2, spd: 0.043, pts: [[0.84,0.27],[0.79,0.22],[0.74,0.17]] },
+      { id: 'kr', num: '№ 043', name: 'Київ — Рівне', cat: 'EX', min: 2, spd: 0.056, pts: [[0.50,0.24],[0.37,0.25],[0.24,0.24]] },
+      { id: 'dk', num: '№ 6402', name: 'Дніпро — Кривий Ріг', cat: 'EL', min: 2, spd: 0.045, pts: [[0.74,0.52],[0.69,0.58],[0.64,0.63]] },
+      { id: 'om', num: '№ 6310', name: 'Одеса — Миколаїв', cat: 'EL', min: 2, spd: 0.044, pts: [[0.48,0.80],[0.53,0.78],[0.57,0.77]] },
+      { id: 'li', num: '№ 6422', name: 'Львів — Ів.-Фр.', cat: 'EL', min: 2, spd: 0.042, pts: [[0.14,0.34],[0.14,0.46],[0.16,0.56]] },
     ];
     const stations = [
-      ['Львів',0.14,0.34],['Вінниця',0.35,0.44],['Київ',0.50,0.24],
-      ['Одеса',0.48,0.80],['Дніпро',0.74,0.52],['Харків',0.84,0.27],['Запоріжжя',0.79,0.70]
+      ['Львів',0.14,0.34,0],['Вінниця',0.35,0.44,0],['Київ',0.50,0.24,0],
+      ['Одеса',0.48,0.80,0],['Дніпро',0.74,0.52,0],['Харків',0.84,0.27,0],
+      ['Фастів',0.44,0.31,1],['Полтава',0.68,0.34,1],['Запоріжжя',0.79,0.70,1],
+      ['Житомир',0.38,0.27,1],['Стрий',0.12,0.48,1],['Рівне',0.24,0.24,2],
+      ['Чернігів',0.55,0.13,2],['Суми',0.74,0.17,2],['Кривий Ріг',0.64,0.63,2],
+      ['Миколаїв',0.57,0.77,2],['Ів.-Фр.',0.16,0.56,2]
     ];
     const unitDefs = [
-      { id: 'EW', name: 'РЕБ-Дрезина', desc: 'Глушить БПЛА', cd: 8.5, dur: 7.5, r: 0.17, color: '#22d3ee' },
-      { id: 'AA', name: 'МВГ Зеніт', desc: 'Збиває БПЛА/Реакт.', cd: 7.0, dur: 5.5, r: 0.18, color: '#facc15' },
-      { id: 'ARM', name: 'Бронепоїзд ППО', desc: 'Збиває навіть ракети', cd: 14.0, dur: 8.0, r: 0.20, color: '#60a5fa' },
-      { id: 'REP', name: 'Ремпотяг', desc: 'Ремонт +14% мережі', cd: 12.0, dur: 3.5, r: 0.21, color: '#10b981' }
+      { id: 'EW', name: 'РЕБ-Дрезина', desc: 'Глушить БПЛА', cd: 8, dur: 8, r: 0.17, color: '#22d3ee' },
+      { id: 'AA', name: 'МВГ Зеніт', desc: 'Збиває БПЛА/Реакт.', cd: 6.5, dur: 6, r: 0.18, color: '#facc15' },
+      { id: 'ARM', name: 'Бронепоїзд ППО', desc: 'Збиває навіть ракети', cd: 13, dur: 8.5, r: 0.20, color: '#60a5fa' },
+      { id: 'REP', name: 'Ремпотяг', desc: 'Ремонт +14% мережі', cd: 11, dur: 3.5, r: 0.21, color: '#10b981' }
     ];
     const targetDefs = {
-      UAV: { label: 'БПЛА', speed: 0.072, hp: 1.0, r: 0.068, dmg: 18, color: '#fb923c', pts: 140 },
-      JET: { label: 'Реактивний БПЛА', speed: 0.132, hp: 1.6, r: 0.076, dmg: 25, color: '#f43f5e', pts: 210 },
-      MISSILE: { label: 'Ракета', speed: 0.195, hp: 2.6, r: 0.088, dmg: 34, color: '#ef4444', pts: 310 }
+      UAV: { label: 'БПЛА', speed: 0.056, hp: 1.0, r: 0.062, dmg: 16, color: '#fb923c', pts: 140 },
+      JET: { label: 'Реактивний БПЛА', speed: 0.098, hp: 1.5, r: 0.068, dmg: 22, color: '#f43f5e', pts: 210 },
+      MISSILE: { label: 'Ракета', speed: 0.145, hp: 2.4, r: 0.080, dmg: 30, color: '#ef4444', pts: 310 }
     };
 
-    let state = {};
+    let state = { paused: true, over: false, trains: [], targets: [], units: [], impacts: [], cooldowns: { EW:0,AA:0,ARM:0,REP:0 }, diffKey: 'EASY', camX: 0.5, camY: 0.48 };
+    let dragging = false, dragMoved = false, lastMouse = { x: 0, y: 0 };
+
     function posOn(pts, t) {
       const s = pts.length - 1;
       const sc = Math.max(0, Math.min(1, t)) * s;
@@ -209,76 +274,105 @@
       return [pts[i][0] + (pts[i+1][0]-pts[i][0])*lt, pts[i][1] + (pts[i+1][1]-pts[i][1])*lt];
     }
 
-    function initGame() {
-      state = {
-        level: 1, levelTimer: 0, spawnTimer: 1.4, score: 0, integrity: 100,
-        saved: 0, hits: 0, paused: false, over: false, armed: null, sweep: 0,
-        cooldowns: { EW: 0, AA: 0, ARM: 0, REP: 0 },
-        trains: [], targets: [], units: [], impacts: [], scoreSaved: false
-      };
-      syncTrains();
-      renderLeaderboard();
+    function clampCam(x, y, scale) {
+      if (scale <= 1.01) return [0.5, 0.5];
+      const hs = 0.5 / scale;
+      return [Math.max(hs, Math.min(1 - hs, x)), Math.max(hs, Math.min(1 - hs, y))];
     }
 
-    function syncTrains() {
-      corridors.filter(c => c.lvl <= state.level).forEach((c, idx) => {
-        if (!state.trains.some(t => t.id === c.id)) {
-          const prog = ((idx * 0.27) + 0.18) % 0.8 + 0.1;
+    window.chooseDifficulty = function(key) {
+      document.getElementById('diffModal').style.display = 'none';
+      const d = DIFFS[key];
+      const rank = key === 'EASY' ? 0 : key === 'MEDIUM' ? 1 : 2;
+      state = {
+        diffKey: key, diffRank: rank, diff: d,
+        wave: 1, phase: 'ALERT', breakTimer: 0, remSpawns: d.baseSpawns,
+        spawnTimer: 1.6, score: 0, integrity: 100, saved: 0, hits: 0,
+        paused: false, over: false, armed: null,
+        camX: 0.5, camY: 0.46,
+        cooldowns: { EW: 0, AA: 0, ARM: 0, REP: 0 },
+        trains: corridors.filter(c => c.min <= rank).slice(0, d.maxTrains).map((c, idx) => {
+          const prog = ((idx * 0.23) + 0.16) % 0.78 + 0.11;
           const [x, y] = posOn(c.pts, prog);
-          state.trains.push({
-            id: c.id, num: c.num, name: c.name, pts: c.pts, prog, dir: idx % 2 === 0 ? 1 : -1,
-            speedFrac: 1, baseSpeed: 0.068 + idx * 0.004, stop: false, damaged: 0, threat: false, x, y
-          });
-        }
-      });
-    }
+          return {
+            id: c.id, num: c.num, name: c.name, cat: c.cat, pts: c.pts,
+            prog, dir: idx % 2 === 0 ? 1 : -1, speedFrac: 1, baseSpeed: c.spd,
+            stop: false, damaged: 0, threat: false, x, y
+          };
+        }),
+        targets: [], units: [], impacts: []
+      };
+      document.getElementById('diffSub').textContent = `${d.title} • Мапа ${d.scale}x • ${state.trains.length} поїздів`;
+      document.getElementById('centerCamBtn').style.display = d.scale > 1.01 ? 'block' : 'none';
+      renderLeaderboard();
+    };
 
     function spawnTarget() {
       const r = Math.random();
       let type = 'UAV';
-      if (state.level === 1 && r > 0.82) type = 'JET';
-      else if (state.level === 2) type = r < 0.58 ? 'UAV' : r < 0.90 ? 'JET' : 'MISSILE';
-      else if (state.level >= 3) type = r < 0.36 ? 'UAV' : r < 0.72 ? 'JET' : 'MISSILE';
+      if (state.wave === 2) type = r < 0.55 ? 'UAV' : 'JET';
+      else if (state.wave >= 3) type = r < 0.36 ? 'UAV' : r < 0.72 ? 'JET' : 'MISSILE';
 
       const def = targetDefs[type];
-      const tr = state.trains[Math.floor(Math.random() * state.trains.length)];
       const edge = Math.random();
-      const sx = edge < 0.5 ? 0.15 + Math.random() * 0.75 : 1.03;
+      const sx = edge < 0.5 ? 0.12 + Math.random() * 0.78 : 1.03;
       const sy = edge < 0.5 ? -0.03 : 0.1 + Math.random() * 0.75;
-      const lead = Math.max(0.05, Math.min(0.95, tr.prog + tr.dir * tr.baseSpeed * 2.0));
-      const [tx, ty] = tr.stop ? [tr.x, tr.y] : posOn(tr.pts, lead);
-      const dx = tx - sx, dy = ty - sy, d = Math.hypot(dx, dy) || 0.1;
-      const spd = def.speed * (1 + (state.level - 1) * 0.14);
-      state.targets.push({ type, def, x: sx, y: sy, vx: dx/d*spd, vy: dy/d*spd, tx, ty, tid: tr.id, hp: def.hp });
+      const spd = def.speed * state.diff.spdMult * (1 + (state.wave - 1) * 0.06);
+
+      const aimsAtTrain = Math.random() < 0.58;
+      let tx, ty, tid = null;
+      if (aimsAtTrain) {
+        const tr = state.trains[Math.floor(Math.random() * state.trains.length)];
+        tid = tr.id;
+        const lead = Math.max(0.05, Math.min(0.95, tr.prog + tr.dir * tr.baseSpeed * 2.2));
+        [tx, ty] = tr.stop ? posOn(tr.pts, Math.max(0.06, Math.min(0.94, tr.prog + tr.dir * 0.1))) : posOn(tr.pts, lead);
+      } else {
+        tx = 0.14 + Math.random() * 0.72;
+        ty = 0.16 + Math.random() * 0.68;
+      }
+      const dx = tx - sx, dy = ty - sy, dist = Math.hypot(dx, dy) || 0.1;
+      state.targets.push({ type, def, x: sx, y: sy, vx: dx/dist*spd, vy: dy/dist*spd, tx, ty, tid, aimsAtTrain, hp: def.hp });
     }
 
     function step(dt) {
-      if (state.paused || state.over) return;
-      state.sweep = (state.sweep + dt * 75) % 360;
-      state.levelTimer += dt;
-      if (state.levelTimer >= 24) {
-        state.levelTimer = 0; state.level++; state.score += state.level * 100;
-        state.integrity = Math.min(100, state.integrity + 6);
-        syncTrains();
-      }
+      if (state.paused || state.over || !state.diff) return;
       for (const k in state.cooldowns) state.cooldowns[k] = Math.max(0, state.cooldowns[k] - dt);
 
-      const lvlSpd = 1 + (state.level - 1) * 0.08;
+      const wSpd = 1 + (state.wave - 1) * 0.04;
       state.trains.forEach(t => {
+        const br = t.cat === 'EL' ? 2.2 : 1.55;
         if (t.damaged > 0) { t.damaged = Math.max(0, t.damaged - dt); t.speedFrac = 0; t.stop = true; }
-        else if (t.stop) t.speedFrac = Math.max(0, t.speedFrac - 1.5 * dt);
-        else { t.speedFrac = Math.min(1, t.speedFrac + 0.85 * dt); state.score += 3 * dt; }
-        t.prog += t.dir * t.baseSpeed * lvlSpd * t.speedFrac * dt;
+        else if (t.stop) t.speedFrac = Math.max(0, t.speedFrac - br * dt);
+        else { t.speedFrac = Math.min(1, t.speedFrac + 0.95 * dt); state.score += 2.2 * state.diff.scoreMult * dt; }
+        t.prog += t.dir * t.baseSpeed * wSpd * t.speedFrac * dt;
         if (t.prog >= 1) { t.prog = 1; t.dir = -1; }
         if (t.prog <= 0) { t.prog = 0; t.dir = 1; }
         [t.x, t.y] = posOn(t.pts, t.prog);
         t.threat = false;
       });
 
-      state.spawnTimer -= dt;
-      if (state.spawnTimer <= 0) {
-        spawnTarget();
-        state.spawnTimer = Math.max(1.1, 3.2 - (state.level - 1) * 0.25);
+      if (state.phase === 'ALERT') {
+        if (state.remSpawns > 0) {
+          state.spawnTimer -= dt;
+          if (state.spawnTimer <= 0) {
+            spawnTarget();
+            state.remSpawns--;
+            state.spawnTimer = Math.max(1.0, (2.8 - state.diffRank * 0.4) - (state.wave - 1) * 0.18);
+          }
+        } else if (state.targets.length === 0) {
+          state.phase = 'BREAK';
+          state.breakTimer = 15.0;
+          state.score += state.wave * 150;
+          state.integrity = Math.min(100, state.integrity + 8);
+        }
+      } else {
+        state.breakTimer -= dt;
+        if (state.breakTimer <= 0) {
+          state.wave++;
+          state.phase = 'ALERT';
+          state.remSpawns = state.diff.baseSpawns + (state.wave - 1) * 2;
+          state.spawnTimer = 1.2;
+        }
       }
 
       state.units = state.units.filter(u => (u.rem -= dt) > 0);
@@ -287,15 +381,15 @@
         let slow = 1, drain = 0;
         for (const u of state.units) {
           if (Math.hypot(u.x - tg.x, u.y - tg.y) <= u.def.r) {
-            if (u.def.id === 'EW' && tg.type === 'UAV') { drain += 1.0 * dt; slow = 0.45; }
-            if (u.def.id === 'EW' && tg.type === 'JET') { drain += 0.35 * dt; slow = 0.65; }
-            if (u.def.id === 'AA' && tg.type !== 'MISSILE') drain += 1.6 * dt;
-            if (u.def.id === 'ARM') drain += (tg.type === 'MISSILE' ? 1.5 : 2.1) * dt;
+            if (u.def.id === 'EW' && tg.type === 'UAV') { drain += 1.05 * dt; slow = 0.45; }
+            if (u.def.id === 'EW' && tg.type === 'JET') { drain += 0.4 * dt; slow = 0.65; }
+            if (u.def.id === 'AA' && tg.type !== 'MISSILE') drain += 1.75 * dt;
+            if (u.def.id === 'ARM') drain += (tg.type === 'MISSILE' ? 1.55 : 2.2) * dt;
           }
         }
         tg.hp -= drain;
         if (tg.hp <= 0) {
-          state.score += tg.def.pts; state.saved++;
+          state.score += tg.def.pts * state.diff.scoreMult; state.saved++;
           state.impacts.push({ x: tg.x, y: tg.y, r: tg.def.r, hit: false, label: 'ЗБИТО!', age: 0 });
           continue;
         }
@@ -306,14 +400,17 @@
             state.hits++; state.integrity = Math.max(0, state.integrity - tg.def.dmg);
             hitTrains.forEach(t => { t.damaged = 7; t.stop = true; t.speedFrac = 0; });
             state.impacts.push({ x: tg.tx, y: tg.ty, r: tg.def.r * 1.3, hit: true, label: 'ПРИЛІТ!', age: 0 });
-          } else {
-            state.saved++; state.score += tg.def.pts;
+          } else if (tg.aimsAtTrain) {
+            state.saved++; state.score += tg.def.pts * state.diff.scoreMult;
             state.impacts.push({ x: tg.tx, y: tg.ty, r: tg.def.r, hit: false, label: 'ВРЯТОВАНО!', age: 0 });
+          } else {
+            state.impacts.push({ x: tg.tx, y: tg.ty, r: tg.def.r * 0.7, hit: false, label: 'ПРОЛІТ', age: 0 });
           }
           continue;
         }
-        const tr = state.trains.find(t => t.id === tg.tid);
-        if (tr && Math.hypot(tr.x - tg.tx, tr.y - tg.ty) <= tg.def.r * 1.6) tr.threat = true;
+        state.trains.forEach(t => {
+          if ((tg.aimsAtTrain && tg.tid === t.id) || Math.hypot(t.x - tg.tx, t.y - tg.ty) <= tg.def.r * 1.45) t.threat = true;
+        });
         nextTargets.push(tg);
       }
       state.targets = nextTargets;
@@ -321,69 +418,92 @@
 
       if (state.integrity <= 0 && !state.over) {
         state.over = true;
-        saveScore(Math.floor(state.score), state.level, state.saved);
+        saveScore(Math.floor(state.score), state.wave, state.saved);
       }
     }
 
     function draw() {
       const W = canvas.width, H = canvas.height;
+      const scale = state.diff ? state.diff.scale : 1;
+      const toPx = (nx, ny) => [((nx - state.camX) * scale + 0.5) * W, ((ny - state.camY) * scale + 0.5) * H];
+
       ctx.fillStyle = '#0c1628'; ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(34,211,238,0.08)'; ctx.lineWidth = 1;
-      for (let i=1;i<8;i++){ ctx.beginPath();ctx.moveTo(W/8*i,0);ctx.lineTo(W/8*i,H);ctx.stroke(); ctx.beginPath();ctx.moveTo(0,H/8*i);ctx.lineTo(W,H/8*i);ctx.stroke(); }
+      const gs = Math.round(8 * scale);
+      for (let i=1;i<gs;i++){
+        const [vx] = toPx(i/gs, 0); const [, hy] = toPx(0, i/gs);
+        ctx.beginPath();ctx.moveTo(vx,0);ctx.lineTo(vx,H);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(0,hy);ctx.lineTo(W,hy);ctx.stroke();
+      }
 
-      corridors.forEach(c => {
+      if (!state.diff) return;
+      corridors.filter(c => c.min <= state.diffRank).forEach(c => {
         ctx.beginPath();
-        c.pts.forEach((p, idx) => idx ? ctx.lineTo(p[0]*W, p[1]*H) : ctx.moveTo(p[0]*W, p[1]*H));
-        ctx.strokeStyle = c.lvl <= state.level ? 'rgba(96,165,250,0.75)' : 'rgba(148,163,184,0.2)';
-        ctx.lineWidth = c.lvl <= state.level ? 3 : 1.5;
+        c.pts.forEach((p, idx) => { const [px, py] = toPx(p[0], p[1]); idx ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+        ctx.strokeStyle = c.cat === 'EL' ? 'rgba(34,211,238,0.68)' : 'rgba(96,165,250,0.75)';
+        ctx.lineWidth = c.cat === 'EL' ? 2 : 3;
         ctx.stroke();
       });
 
-      stations.forEach(([name, x, y]) => {
-        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(x*W, y*H, 4.5, 0, Math.PI*2); ctx.fill();
+      stations.filter(s => s[3] <= state.diffRank).forEach(([name, x, y]) => {
+        const [px, py] = toPx(x, y);
+        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI*2); ctx.fill();
         ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
-        ctx.fillText(name, x*W, y*H + 17);
+        ctx.fillText(name, px, py + 17);
       });
 
       state.units.forEach(u => {
+        const [px, py] = toPx(u.x, u.y);
         ctx.strokeStyle = u.def.color; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(u.x*W, u.y*H, u.def.r*Math.min(W,H), 0, Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, py, u.def.r*Math.min(W,H)*scale, 0, Math.PI*2); ctx.stroke();
       });
 
       state.trains.forEach(t => {
-        const col = t.damaged > 0 ? '#ef4444' : t.threat ? '#facc15' : t.stop ? '#22d3ee' : '#10b981';
-        ctx.fillStyle = col; ctx.fillRect(t.x*W-12, t.y*H-6, 24, 12);
-        ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
-        ctx.fillText(t.num, t.x*W, t.y*H - 12);
+        const [px, py] = toPx(t.x, t.y);
+        const col = t.damaged > 0 ? '#ef4444' : t.threat ? '#facc15' : t.cat === 'EL' ? '#22d3ee' : '#10b981';
+        ctx.fillStyle = col; ctx.fillRect(px-11, py-6, 22, 12);
+        ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(t.cat === 'EL' ? `${t.num} ЕЛ` : t.num, px, py - 11);
       });
 
       state.targets.forEach(tg => {
-        ctx.setLineDash([5, 5]); ctx.strokeStyle = tg.def.color; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(tg.x*W, tg.y*H); ctx.lineTo(tg.tx*W, tg.ty*H); ctx.stroke();
-        ctx.beginPath(); ctx.arc(tg.tx*W, tg.ty*H, tg.def.r*Math.min(W,H), 0, Math.PI*2); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = tg.def.color; ctx.beginPath(); ctx.arc(tg.x*W, tg.y*H, 6, 0, Math.PI*2); ctx.fill();
+        const [px, py] = toPx(tg.x, tg.y);
+        const [tx, ty] = toPx(tg.tx, tg.ty);
+        ctx.setLineDash([5, 5]); ctx.strokeStyle = tg.def.color; ctx.globalAlpha = tg.aimsAtTrain ? 0.75 : 0.3; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
+        if (tg.aimsAtTrain) { ctx.beginPath(); ctx.arc(tx, ty, tg.def.r*Math.min(W,H)*scale, 0, Math.PI*2); ctx.stroke(); }
+        ctx.setLineDash([]); ctx.globalAlpha = 1;
+        ctx.fillStyle = tg.def.color; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2); ctx.fill();
       });
 
       state.impacts.forEach(imp => {
+        const [px, py] = toPx(imp.x, imp.y);
         const a = 1 - imp.age / 1.3;
         ctx.strokeStyle = imp.hit ? `rgba(239,68,68,${a})` : `rgba(16,185,129,${a})`;
-        ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(imp.x*W, imp.y*H, imp.r*Math.min(W,H)*(0.5+imp.age), 0, Math.PI*2); ctx.stroke();
-        ctx.fillStyle = imp.hit ? '#ef4444' : '#10b981'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
-        ctx.fillText(imp.label, imp.x*W, imp.y*H - 14);
+        ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, imp.r*Math.min(W,H)*scale*(0.5+imp.age), 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = imp.hit ? '#ef4444' : '#10b981'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(imp.label, px, py - 14);
       });
 
       if (state.over) {
-        ctx.fillStyle = 'rgba(7,14,26,0.82)'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(7,14,26,0.85)'; ctx.fillRect(0, 0, W, H);
         ctx.fillStyle = '#ef4444'; ctx.font = 'bold 34px monospace'; ctx.textAlign = 'center';
         ctx.fillText('ЗМІНУ ЗАВЕРШЕНО', W/2, H/2 - 15);
         ctx.fillStyle = '#facc15'; ctx.font = 'bold 20px monospace';
-        ctx.fillText(`РАХУНОК: ${Math.floor(state.score)} • РІВЕНЬ ${state.level}`, W/2, H/2 + 24);
+        ctx.fillText(`РАХУНОК: ${Math.floor(state.score)} • ХВИЛЯ ${state.wave}`, W/2, H/2 + 24);
       }
     }
 
     function updateUi() {
-      document.getElementById('levelBadge').textContent = `РІВ. ${state.level}`;
+      if (!state.diff) return;
+      const wb = document.getElementById('waveBadge');
+      if (state.phase === 'BREAK') {
+        wb.className = 'badge calm';
+        wb.textContent = `ВІДБІЙ • ${Math.ceil(state.breakTimer)}с`;
+      } else {
+        wb.className = 'badge alert';
+        wb.textContent = `ТРИВОГА • ХВ. ${state.wave}`;
+      }
       document.getElementById('scoreEl').textContent = Math.floor(state.score);
       document.getElementById('intText').textContent = `МЕРЕЖА ${state.integrity}%`;
       const bar = document.getElementById('intBar');
@@ -395,14 +515,17 @@
       stopAll.style.display = thCount > 0 ? 'inline-block' : 'none';
       stopAll.textContent = `СТОП ЗАГРОЗА (${thCount})`;
 
-      const board = document.getElementById('board');
-      board.innerHTML = state.trains.map(t => `
-        <div class="train-row ${t.threat ? 'threat' : ''}">
+      const sorted = [...state.trains].sort((a,b) => (b.threat - a.threat) || (b.damaged - a.damaged));
+      document.getElementById('board').innerHTML = sorted.map(t => `
+        <div class="train-row ${t.threat ? 'threat' : ''}" onclick="focusTrain('${t.id}')">
           <div class="train-meta">
-            <span class="train-num">${t.num} ${t.name}</span>
-            <span class="train-sub">${t.damaged > 0 ? 'ПРИЛІТ! РЕМОНТ' : t.stop ? 'СТОП' : 'РУХ ' + Math.round(t.speedFrac*140) + ' км/год'}</span>
+            <span class="train-num">
+              <span class="cat-tag ${t.cat === 'EL' ? 'el' : 'ex'}">${t.cat === 'EL' ? 'ЕЛЕКТР' : 'ЕКСПР'}</span>
+              ${t.num} ${t.name}
+            </span>
+            <span class="train-sub">${t.damaged > 0 ? 'ПРИЛІТ! РЕМОНТ' : t.stop ? 'СТОП' : 'РУХ ' + Math.round(t.speedFrac*(t.cat==='EL'?85:140)) + ' км/год'}</span>
           </div>
-          <button class="${t.stop ? 'go' : 'stop'}" onclick="toggleTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>
+          <button class="${t.stop ? 'go' : 'stop'}" onclick="event.stopPropagation();toggleTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>
             ${t.damaged > 0 ? 'РЕМОНТ' : t.stop ? 'РУХ' : 'СТОП'}
           </button>
         </div>
@@ -417,16 +540,32 @@
       }).join('');
     }
 
+    window.focusTrain = id => {
+      const tr = state.trains.find(t => t.id === id);
+      if (tr && state.diff) [state.camX, state.camY] = clampCam(tr.x, tr.y, state.diff.scale);
+    };
     window.toggleTrain = id => {
       const tr = state.trains.find(t => t.id === id);
       if (tr && tr.damaged <= 0) tr.stop = !tr.stop;
     };
     window.armUnit = id => { state.armed = state.armed === id ? null : id; };
 
-    canvas.addEventListener('click', e => {
+    canvas.addEventListener('mousedown', e => { dragging = true; dragMoved = false; lastMouse = { x: e.clientX, y: e.clientY }; });
+    window.addEventListener('mousemove', e => {
+      if (!dragging || !state.diff || state.diff.scale <= 1.01) return;
+      const dx = e.clientX - lastMouse.x, dy = e.clientY - lastMouse.y;
+      if (Math.hypot(dx, dy) > 3) dragMoved = true;
+      lastMouse = { x: e.clientX, y: e.clientY };
       const rect = canvas.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
-      const y = (e.clientY - rect.top) / rect.height;
+      [state.camX, state.camY] = clampCam(state.camX - dx/(rect.width*state.diff.scale), state.camY - dy/(rect.height*state.diff.scale), state.diff.scale);
+    });
+    window.addEventListener('mouseup', () => { dragging = false; });
+
+    canvas.addEventListener('click', e => {
+      if (dragMoved || !state.diff) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width - 0.5) / state.diff.scale + state.camX;
+      const y = ((e.clientY - rect.top) / rect.height - 0.5) / state.diff.scale + state.camY;
       if (state.armed) {
         const def = unitDefs.find(u => u.id === state.armed);
         state.units.push({ def, x, y, rem: def.dur });
@@ -437,20 +576,19 @@
         }
         state.armed = null;
       } else {
-        const near = state.trains.find(t => Math.hypot(t.x - x, t.y - y) < 0.08);
+        const near = state.trains.find(t => Math.hypot(t.x - x, t.y - y) < 0.08 / state.diff.scale + 0.02);
         if (near && near.damaged <= 0) near.stop = !near.stop;
       }
     });
 
-    document.getElementById('stopThreatBtn').onclick = () => {
-      state.trains.forEach(t => { if (t.threat && t.damaged <= 0) t.stop = true; });
-    };
+    document.getElementById('centerCamBtn').onclick = () => { state.camX = 0.5; state.camY = 0.46; };
+    document.getElementById('stopThreatBtn').onclick = () => { state.trains.forEach(t => { if (t.threat && t.damaged <= 0) t.stop = true; }); };
     document.getElementById('pauseBtn').onclick = () => { state.paused = !state.paused; };
-    document.getElementById('restartBtn').onclick = initGame;
+    document.getElementById('restartBtn').onclick = () => { document.getElementById('diffModal').style.display = 'flex'; };
 
-    function saveScore(score, lvl, saved) {
+    function saveScore(score, wave, saved) {
       const list = JSON.parse(localStorage.getItem('uz_monitor_lb') || '[]');
-      list.push({ score, lvl, saved, date: new Date().toLocaleDateString('uk-UA') });
+      list.push({ score, wave, saved, diff: state.diff.title });
       list.sort((a,b) => b.score - a.score);
       localStorage.setItem('uz_monitor_lb', JSON.stringify(list.slice(0, 5)));
       renderLeaderboard();
@@ -458,11 +596,11 @@
     function renderLeaderboard() {
       const list = JSON.parse(localStorage.getItem('uz_monitor_lb') || '[]');
       document.getElementById('lbList').innerHTML = list.length
-        ? list.map((r, i) => `<div class="lb-row"><span>#${i+1} Рів.${r.lvl} (${r.saved} врят.)</span><span style="color:var(--gold)">${r.score}</span></div>`).join('')
+        ? list.map((r, i) => `<div class="lb-row"><span>#${i+1} ${r.diff||''} Хв.${r.wave}</span><span style="color:var(--gold)">${r.score}</span></div>`).join('')
         : '<div style="color:var(--muted);">Зіграйте зміну для запису рекорду</div>';
     }
 
-    initGame();
+    renderLeaderboard();
     let last = performance.now();
     function loop(now) {
       const dt = Math.min(0.05, (now - last) / 1000);

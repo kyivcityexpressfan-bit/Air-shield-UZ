@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -29,36 +28,43 @@ class GameEngineViewModel(
 
     private var loopJob: Job? = null
     private var nextEntityId = 1L
-    private var spawnTimerSec = 1.6f
-    private var levelTimerSec = 0f
+    private var spawnTimerSec = 1.8f
     private var elapsedAccumulatorSec = 0f
     private var scoreAccumulator = 0f
     private var alertBannerTimerSec = 0f
-    private var levelBannerTimerSec = 0f
+    private var waveBannerTimerSec = 0f
 
-    init {
-        startNewShift()
+    fun openDifficultyPicker() {
+        loopJob?.cancel()
+        _uiState.update { it.copy(showDifficultyPicker = true, isPaused = false, isGameOver = false) }
     }
 
-    fun startNewShift() {
+    fun startNewShift(difficulty: DifficultyLevel = _uiState.value.difficulty) {
         loopJob?.cancel()
         nextEntityId = 1L
-        spawnTimerSec = 1.4f
-        levelTimerSec = 0f
+        spawnTimerSec = 1.6f
         elapsedAccumulatorSec = 0f
         scoreAccumulator = 0f
         alertBannerTimerSec = 0f
-        levelBannerTimerSec = 2.4f
+        waveBannerTimerSec = 3.2f
 
-        val initialTrains = createTrainsForLevel(1, emptyList())
+        val initialTrains = createTrainsForDifficulty(difficulty)
+        val wave1Spawns = waveSpawnCount(wave = 1, difficulty = difficulty)
+
         _uiState.value = GameUiState(
-            level = 1,
-            levelProgress = 0f,
+            difficulty = difficulty,
+            showDifficultyPicker = false,
+            wave = 1,
+            wavePhase = WavePhase.ALERT,
+            phaseRemainingSec = 0f,
+            remainingWaveSpawns = wave1Spawns,
             score = 0,
             networkIntegrity = 100,
             trains = initialTrains,
             selectedTrainId = initialTrains.firstOrNull()?.id,
-            levelBanner = "ЗМІНА 1 • ЧЕРГОВИЙ ПОСТА",
+            waveBanner = "ПОВІТРЯНА ТРИВОГА • ХВИЛЯ 1 (БПЛА)",
+            cameraCenterX = 0.5f,
+            cameraCenterY = 0.45f,
         )
         startLoop()
     }
@@ -74,7 +80,7 @@ class GameEngineViewModel(
                 lastTimeMs = nowMs
 
                 val current = _uiState.value
-                if (!current.isPaused && !current.isGameOver) {
+                if (!current.isPaused && !current.isGameOver && !current.showDifficultyPicker) {
                     stepSimulation(rawDt)
                 }
             }
@@ -83,12 +89,42 @@ class GameEngineViewModel(
 
     fun togglePause() {
         _uiState.update { state ->
-            if (state.isGameOver) state else state.copy(isPaused = !state.isPaused)
+            if (state.isGameOver || state.showDifficultyPicker) state
+            else state.copy(isPaused = !state.isPaused)
         }
     }
 
-    fun selectTrain(trainId: String) {
-        _uiState.update { it.copy(selectedTrainId = trainId) }
+    fun selectAndFocusTrain(trainId: String) {
+        _uiState.update { state ->
+            val train = state.trains.firstOrNull { it.id == trainId }
+            if (train == null) {
+                state.copy(selectedTrainId = trainId)
+            } else {
+                val (cx, cy) = clampCamera(train.x, train.y, state.difficulty.mapScale)
+                state.copy(
+                    selectedTrainId = trainId,
+                    cameraCenterX = cx,
+                    cameraCenterY = cy,
+                )
+            }
+        }
+    }
+
+    fun panCamera(deltaNormX: Float, deltaNormY: Float) {
+        _uiState.update { state ->
+            val scale = state.difficulty.mapScale
+            if (scale <= 1.01f) return@update state
+            val (cx, cy) = clampCamera(
+                x = state.cameraCenterX - deltaNormX,
+                y = state.cameraCenterY - deltaNormY,
+                scale = scale,
+            )
+            state.copy(cameraCenterX = cx, cameraCenterY = cy)
+        }
+    }
+
+    fun resetCamera() {
+        _uiState.update { it.copy(cameraCenterX = 0.5f, cameraCenterY = 0.46f) }
     }
 
     fun toggleTrainStop(trainId: String) {
@@ -141,10 +177,10 @@ class GameEngineViewModel(
         val state = _uiState.value
         val armed = state.armedUnit ?: return
         val cd = state.unitCooldowns[armed] ?: 0f
-        if (cd > 0f || state.isPaused || state.isGameOver) return
+        if (cd > 0f || state.isPaused || state.isGameOver || state.showDifficultyPicker) return
 
-        val clampedX = mapX.coerceIn(0.06f, 0.94f)
-        val clampedY = mapY.coerceIn(0.06f, 0.94f)
+        val clampedX = mapX.coerceIn(0.05f, 0.95f)
+        val clampedY = mapY.coerceIn(0.05f, 0.95f)
 
         val unitEntity = DeployedUnit(
             id = nextEntityId++,
@@ -222,51 +258,32 @@ class GameEngineViewModel(
 
     fun onRadarTap(mapX: Float, mapY: Float) {
         val state = _uiState.value
-        if (state.isPaused || state.isGameOver) return
+        if (state.isPaused || state.isGameOver || state.showDifficultyPicker) return
 
-        // If a special vehicle is armed, deploy it at tapped position
         if (state.armedUnit != null) {
             deploySpecialUnitAt(mapX, mapY)
             return
         }
 
-        // Otherwise check if tap is near a train -> toggle stop/go!
+        val hitThreshold = 0.085f / state.difficulty.mapScale.coerceAtLeast(1f) + 0.03f
         val nearestTrain = state.trains.minByOrNull { hypot(it.x - mapX, it.y - mapY) }
-        if (nearestTrain != null && hypot(nearestTrain.x - mapX, nearestTrain.y - mapY) <= 0.095f) {
+        if (nearestTrain != null && hypot(nearestTrain.x - mapX, nearestTrain.y - mapY) <= hitThreshold) {
             toggleTrainStop(nearestTrain.id)
         }
     }
 
     private fun stepSimulation(dt: Float) {
         val state = _uiState.value
-        val level = state.level
+        val difficulty = state.difficulty
 
         elapsedAccumulatorSec += dt
-        levelTimerSec += dt
 
-        // Level progression every 24 seconds
-        val levelDuration = 24f
-        var newLevel = level
-        var newLevelBanner = state.levelBanner
-        var trains = state.trains
-        var bonusScore = 0
-        var integrity = state.networkIntegrity
-
-        if (levelTimerSec >= levelDuration) {
-            levelTimerSec -= levelDuration
-            newLevel = level + 1
-            bonusScore += newLevel * 100
-            integrity = (integrity + 6).coerceAtMost(100)
-            trains = createTrainsForLevel(newLevel, trains)
-            newLevelBanner = "РІВЕНЬ $newLevel • ШВИДКІСТЬ +${(newLevel - 1) * 15}%"
-            levelBannerTimerSec = 2.8f
+        // Banners decay
+        var waveBanner = state.waveBanner
+        if (waveBannerTimerSec > 0f) {
+            waveBannerTimerSec = (waveBannerTimerSec - dt).coerceAtLeast(0f)
+            if (waveBannerTimerSec == 0f) waveBanner = null
         }
-
-        if (levelBannerTimerSec > 0f) {
-            levelBannerTimerSec = (levelBannerTimerSec - dt).coerceAtLeast(0f)
-            if (levelBannerTimerSec == 0f) newLevelBanner = null
-        }
-
         var alertBanner = state.alertBanner
         if (alertBannerTimerSec > 0f) {
             alertBannerTimerSec = (alertBannerTimerSec - dt).coerceAtLeast(0f)
@@ -278,14 +295,14 @@ class GameEngineViewModel(
             (v - dt).coerceAtLeast(0f)
         }
 
-        // Update trains movement & braking
-        val levelSpeedScale = 1f + (newLevel - 1) * 0.08f
-        val brakeRate = (1.7f - (newLevel - 1) * 0.07f).coerceAtLeast(0.95f)
-        val accelRate = 0.85f
-
+        // Train movement & braking (Elektrycky brake faster!)
+        val waveSpeedBoost = 1f + (state.wave - 1) * 0.04f
         var movingTrainCount = 0
-        trains = trains.map { train ->
+        var trains = state.trains.map { train ->
             val corridor = UkraineRailMap.corridors.first { it.id == train.corridorId }
+            val brakeRate = if (train.category == TrainCategory.ELEKTRYCHKA) 2.2f else 1.55f
+            val accelRate = if (train.category == TrainCategory.ELEKTRYCHKA) 1.15f else 0.85f
+
             var nextStatus = train.status
             var nextDamagedTimer = train.damagedTimerSec
             var nextSpeedFraction = train.speedFraction
@@ -307,7 +324,7 @@ class GameEngineViewModel(
                 movingTrainCount++
             }
 
-            var nextProgress = train.progress + train.direction * train.maxCruiseSpeed * levelSpeedScale * nextSpeedFraction * dt
+            var nextProgress = train.progress + train.direction * train.maxCruiseSpeed * waveSpeedBoost * nextSpeedFraction * dt
             var nextDir = train.direction
             if (nextProgress >= 1f) {
                 nextProgress = 1f - (nextProgress - 1f)
@@ -333,23 +350,62 @@ class GameEngineViewModel(
             )
         }
 
-        // Passive score for keeping passenger trains moving safely
-        scoreAccumulator += movingTrainCount * 3.5f * dt
+        // Passive score for trains moving on schedule
+        scoreAccumulator += movingTrainCount * 2.5f * difficulty.scoreMultiplier * dt
         val passivePts = scoreAccumulator.toInt()
-        if (passivePts > 0) {
-            scoreAccumulator -= passivePts
-        }
+        if (passivePts > 0) scoreAccumulator -= passivePts
 
-        // Spawn aerial targets
-        spawnTimerSec -= dt
+        // Wave & 15-second break state machine
+        var currentWave = state.wave
+        var wavePhase = state.wavePhase
+        var phaseRemainingSec = state.phaseRemainingSec
+        var remainingWaveSpawns = state.remainingWaveSpawns
+        var bonusScore = 0
+        var integrity = state.networkIntegrity
         val spawnedTargets = mutableListOf<AerialTarget>()
-        if (spawnTimerSec <= 0f && trains.isNotEmpty()) {
-            spawnedTargets.add(spawnAerialTarget(newLevel, trains))
-            val baseInterval = (3.4f - (newLevel - 1) * 0.28f).coerceAtLeast(1.15f)
-            spawnTimerSec = baseInterval * Random.nextFloat().let { 0.8f + it * 0.45f }
+
+        when (wavePhase) {
+            WavePhase.ALERT -> {
+                if (remainingWaveSpawns > 0) {
+                    spawnTimerSec -= dt
+                    if (spawnTimerSec <= 0f && trains.isNotEmpty()) {
+                        spawnedTargets.add(spawnAerialTarget(currentWave, difficulty, trains))
+                        remainingWaveSpawns--
+                        val baseInterval = when (difficulty) {
+                            DifficultyLevel.EASY -> (3.1f - (currentWave - 1) * 0.22f).coerceAtLeast(1.65f)
+                            DifficultyLevel.MEDIUM -> (2.5f - (currentWave - 1) * 0.20f).coerceAtLeast(1.30f)
+                            DifficultyLevel.HARD -> (2.0f - (currentWave - 1) * 0.18f).coerceAtLeast(1.00f)
+                        }
+                        spawnTimerSec = baseInterval * (0.85f + Random.nextFloat() * 0.35f)
+                    }
+                } else if (state.targets.isEmpty() && spawnedTargets.isEmpty()) {
+                    // Wave cleared! Enter 15-second calm break ("Відбій тривоги")
+                    wavePhase = WavePhase.BREAK
+                    phaseRemainingSec = BREAK_DURATION_SEC
+                    bonusScore += currentWave * 150
+                    integrity = (integrity + 8).coerceAtMost(100)
+                    waveBanner = "ВІДБІЙ ТРИВОГИ! Перерва 15 с • Відновіть рух поїздів"
+                    waveBannerTimerSec = 3.5f
+                }
+            }
+            WavePhase.BREAK -> {
+                phaseRemainingSec = (phaseRemainingSec - dt).coerceAtLeast(0f)
+                if (phaseRemainingSec <= 0f) {
+                    currentWave++
+                    wavePhase = WavePhase.ALERT
+                    remainingWaveSpawns = waveSpawnCount(currentWave, difficulty)
+                    spawnTimerSec = 1.3f
+                    waveBanner = when (currentWave) {
+                        2 -> "ПОВІТРЯНА ТРИВОГА • ХВИЛЯ 2 (БПЛА + РЕАКТИВНІ)"
+                        3 -> "ПОВІТРЯНА ТРИВОГА • ХВИЛЯ 3 (БПЛА + РЕАКТИВНІ + РАКЕТИ)"
+                        else -> "ПОВІТРЯНА ТРИВОГА • ХВИЛЯ $currentWave (МАСОВАНА)"
+                    }
+                    waveBannerTimerSec = 3.5f
+                }
+            }
         }
 
-        // Update deployed special units
+        // Deployed special units
         val activeUnits = state.deployedUnits.mapNotNull { unit ->
             val rem = unit.remainingSec - dt
             if (rem <= 0f) null else unit.copy(remainingSec = rem)
@@ -363,29 +419,8 @@ class GameEngineViewModel(
         var actionScore = 0
         var shake = (state.screenShake - dt * 2.5f).coerceAtLeast(0f)
 
-        // Update targets & check special unit interactions & arrivals
         val remainingTargets = mutableListOf<AerialTarget>()
-        for (rawTarget in (state.targets + spawnedTargets)) {
-            var target = rawTarget
-
-            // Homing UAVs update aim slightly toward their assigned train if still moving
-            if (target.isHomingOnTrain && target.targetTrainId != null) {
-                val tracked = trains.firstOrNull { it.id == target.targetTrainId }
-                if (tracked != null) {
-                    val dx = tracked.x - target.x
-                    val dy = tracked.y - target.y
-                    val d = hypot(dx, dy).coerceAtLeast(0.001f)
-                    val speed = hypot(target.vx, target.vy)
-                    target = target.copy(
-                        targetX = tracked.x,
-                        targetY = tracked.y,
-                        vx = (dx / d) * speed,
-                        vy = (dy / d) * speed,
-                    )
-                }
-            }
-
-            // Apply Special Units defense in radius
+        for (target in (state.targets + spawnedTargets)) {
             var slowFactor = 1f
             var hpDrain = 0f
             for (unit in activeUnits) {
@@ -395,11 +430,11 @@ class GameEngineViewModel(
                         SpecialUnitType.EW_RAILCAR -> {
                             when (target.type) {
                                 TargetType.SHAHED_UAV -> {
-                                    hpDrain += 0.95f * dt
+                                    hpDrain += 1.05f * dt
                                     slowFactor = minOf(slowFactor, 0.45f)
                                 }
                                 TargetType.JET_UAV -> {
-                                    hpDrain += 0.35f * dt
+                                    hpDrain += 0.40f * dt
                                     slowFactor = minOf(slowFactor, 0.65f)
                                 }
                                 TargetType.MISSILE -> Unit
@@ -407,9 +442,9 @@ class GameEngineViewModel(
                         }
                         SpecialUnitType.MOBILE_AA -> {
                             when (target.type) {
-                                TargetType.SHAHED_UAV -> hpDrain += 1.7f * dt
-                                TargetType.JET_UAV -> hpDrain += 1.35f * dt
-                                TargetType.MISSILE -> hpDrain += 0.25f * dt
+                                TargetType.SHAHED_UAV -> hpDrain += 1.85f * dt
+                                TargetType.JET_UAV -> hpDrain += 1.45f * dt
+                                TargetType.MISSILE -> hpDrain += 0.30f * dt
                             }
                             if (Random.nextFloat() < 0.24f) {
                                 newBeams.add(
@@ -426,9 +461,9 @@ class GameEngineViewModel(
                         }
                         SpecialUnitType.ARMORED_AA -> {
                             when (target.type) {
-                                TargetType.SHAHED_UAV -> hpDrain += 2.2f * dt
-                                TargetType.JET_UAV -> hpDrain += 1.9f * dt
-                                TargetType.MISSILE -> hpDrain += 1.45f * dt
+                                TargetType.SHAHED_UAV -> hpDrain += 2.3f * dt
+                                TargetType.JET_UAV -> hpDrain += 2.0f * dt
+                                TargetType.MISSILE -> hpDrain += 1.55f * dt
                             }
                             if (Random.nextFloat() < 0.32f) {
                                 newBeams.add(
@@ -451,7 +486,8 @@ class GameEngineViewModel(
             val updatedHp = target.hp - hpDrain
             if (updatedHp <= 0f) {
                 neutralizedDelta++
-                actionScore += target.type.rewardIntercept
+                val pts = (target.type.rewardIntercept * difficulty.scoreMultiplier).toInt()
+                actionScore += pts
                 newImpacts.add(
                     ImpactEvent(
                         id = nextEntityId++,
@@ -459,7 +495,7 @@ class GameEngineViewModel(
                         y = target.y,
                         radius = target.type.blastRadius * 0.7f,
                         isTrainHit = false,
-                        label = "ЗБИТО! +${target.type.rewardIntercept}",
+                        label = "ЗБИТО! +$pts",
                     )
                 )
                 continue
@@ -473,7 +509,6 @@ class GameEngineViewModel(
 
             val arrived = distAfter <= stepMove + 0.012f || distAfter > distBefore + 0.005f
             if (arrived) {
-                // Check if any train is inside the blast radius!
                 val hitTrainIds = trains
                     .filter { hypot(it.x - target.targetX, it.y - target.targetY) <= target.type.blastRadius }
                     .map { it.id }
@@ -496,7 +531,7 @@ class GameEngineViewModel(
                         }
                     }
                     val firstHitNum = trains.firstOrNull { it.id in hitTrainIds }?.number ?: ""
-                    alertBanner = "ПРИЛІТ! $firstHitNum зазнав ураження (-${target.type.damage}%)"
+                    alertBanner = "ПРИЛІТ! $firstHitNum уражено (-${target.type.damage}%)"
                     alertBannerTimerSec = 3.2f
                     newImpacts.add(
                         ImpactEvent(
@@ -508,14 +543,14 @@ class GameEngineViewModel(
                             label = "ПРИЛІТ! -${target.type.damage}%",
                         )
                     )
-                } else {
-                    // Check if the targeted train was stopped in time!
+                } else if (target.isAimedAtTrain) {
                     val aimedTrain = trains.firstOrNull { it.id == target.targetTrainId }
                     val wasSavedByStop = aimedTrain != null &&
                         (aimedTrain.commandedStop || aimedTrain.status == TrainStatus.STOPPED || aimedTrain.status == TrainStatus.BRAKING)
                     if (wasSavedByStop) {
                         savedDelta++
-                        actionScore += target.type.rewardSave
+                        val pts = (target.type.rewardSave * difficulty.scoreMultiplier).toInt()
+                        actionScore += pts
                         newImpacts.add(
                             ImpactEvent(
                                 id = nextEntityId++,
@@ -523,11 +558,11 @@ class GameEngineViewModel(
                                 y = target.targetY,
                                 radius = target.type.blastRadius,
                                 isTrainHit = false,
-                                label = "ВРЯТОВАНО! +${target.type.rewardSave}",
+                                label = "ВРЯТОВАНО! +$pts",
                             )
                         )
                     } else {
-                        actionScore += 40
+                        actionScore += 35
                         newImpacts.add(
                             ImpactEvent(
                                 id = nextEntityId++,
@@ -535,10 +570,22 @@ class GameEngineViewModel(
                                 y = target.targetY,
                                 radius = target.type.blastRadius,
                                 isTrainHit = false,
-                                label = "МИМО +40",
+                                label = "МИМО +35",
                             )
                         )
                     }
+                } else {
+                    // Transit/decoy target landed outside rail routes
+                    newImpacts.add(
+                        ImpactEvent(
+                            id = nextEntityId++,
+                            x = target.targetX,
+                            y = target.targetY,
+                            radius = target.type.blastRadius * 0.75f,
+                            isTrainHit = false,
+                            label = "ПРОЛІТ",
+                        )
+                    )
                 }
             } else {
                 remainingTargets.add(
@@ -552,12 +599,21 @@ class GameEngineViewModel(
             }
         }
 
-        // Mark threatened trains & earliest ETA
+        // Mark threatened trains only when an active target actually intersects/aims at them!
         trains = trains.map { train ->
             val threatening = remainingTargets.filter { t ->
                 val distToImpact = hypot(train.x - t.targetX, train.y - t.targetY)
-                val distTrainCurrent = hypot(train.x - t.x, train.y - t.y)
-                t.targetTrainId == train.id || distToImpact <= t.type.blastRadius * 1.65f || distTrainCurrent <= 0.14f
+                val distToSegment = distancePointToSegment(
+                    px = train.x,
+                    py = train.y,
+                    ax = t.x,
+                    ay = t.y,
+                    bx = t.targetX,
+                    by = t.targetY,
+                )
+                (t.isAimedAtTrain && t.targetTrainId == train.id) ||
+                    distToImpact <= t.type.blastRadius * 1.45f ||
+                    distToSegment <= t.type.blastRadius * 1.15f
             }
             val minEta = threatening.minOfOrNull { t ->
                 val speed = hypot(t.vx, t.vy).coerceAtLeast(0.01f)
@@ -569,7 +625,6 @@ class GameEngineViewModel(
             )
         }
 
-        // Age existing impacts & beams
         val agedImpacts = (state.impacts + newImpacts).mapNotNull { imp ->
             val nextAge = imp.ageSec + dt
             if (nextAge >= imp.maxAgeSec) null else imp.copy(ageSec = nextAge)
@@ -587,8 +642,10 @@ class GameEngineViewModel(
         val gameOver = integrity <= 0
 
         _uiState.value = state.copy(
-            level = newLevel,
-            levelProgress = (levelTimerSec / levelDuration).coerceIn(0f, 1f),
+            wave = currentWave,
+            wavePhase = wavePhase,
+            phaseRemainingSec = phaseRemainingSec,
+            remainingWaveSpawns = remainingWaveSpawns,
             score = totalScore,
             networkIntegrity = integrity,
             trainsSaved = totalSaved,
@@ -603,14 +660,14 @@ class GameEngineViewModel(
             beams = agedBeams,
             unitCooldowns = nextCooldowns,
             alertBanner = alertBanner,
-            levelBanner = newLevelBanner,
+            waveBanner = waveBanner,
             screenShake = shake,
         )
 
         if (gameOver && !state.isGameOver) {
             persistShiftResult(
                 score = totalScore,
-                levelReached = newLevel,
+                levelReached = currentWave,
                 trainsSaved = totalSaved,
                 threatsNeutralized = totalNeutralized,
                 hitsTaken = totalHits,
@@ -646,7 +703,7 @@ class GameEngineViewModel(
                     _uiState.update {
                         it.copy(
                             isSavingResult = false,
-                            saveError = error.localizedMessage ?: "Не вдалося зберегти рекорд у таблицю лідерів",
+                            saveError = error.localizedMessage ?: "Не вдалося зберегти рекорд",
                         )
                     }
                 },
@@ -654,108 +711,166 @@ class GameEngineViewModel(
         }
     }
 
-    private fun spawnAerialTarget(level: Int, trains: List<TrainState>): AerialTarget {
-        val targetType = chooseTargetType(level)
-        val chosenTrain = trains.random()
-        val corridor = UkraineRailMap.corridors.first { it.id == chosenTrain.corridorId }
-
-        // Spawn from an outer border edge (usually North, East, or South-East)
+    private fun spawnAerialTarget(
+        wave: Int,
+        difficulty: DifficultyLevel,
+        trains: List<TrainState>,
+    ): AerialTarget {
+        val targetType = chooseTargetTypeForWave(wave)
         val edgeRoll = Random.nextFloat()
         val spawnPos = when {
-            edgeRoll < 0.45f -> Offset(Random.nextFloat().coerceIn(0.15f, 0.92f), -0.04f) // North
-            edgeRoll < 0.80f -> Offset(1.04f, Random.nextFloat().coerceIn(0.10f, 0.85f)) // East
-            else -> Offset(Random.nextFloat().coerceIn(0.35f, 0.95f), 1.04f) // South
+            edgeRoll < 0.45f -> Offset(Random.nextFloat().coerceIn(0.12f, 0.92f), -0.04f)
+            edgeRoll < 0.82f -> Offset(1.04f, Random.nextFloat().coerceIn(0.08f, 0.85f))
+            else -> Offset(Random.nextFloat().coerceIn(0.32f, 0.95f), 1.04f)
         }
 
-        // Most threats aim ahead along the train's trajectory so stopping saves the train!
-        val isHoming = targetType != TargetType.MISSILE && Random.nextFloat() < 0.30f
-        val levelSpeedScale = 1f + (level - 1) * 0.14f
-        val speed = targetType.baseSpeed * levelSpeedScale
+        val speedScale = difficulty.targetSpeedMultiplier * (1f + (wave - 1) * 0.06f)
+        val speed = targetType.baseSpeed * speedScale
 
-        val aimPoint: Offset = if (isHoming || chosenTrain.status == TrainStatus.STOPPED || chosenTrain.status == TrainStatus.DAMAGED) {
-            Offset(chosenTrain.x, chosenTrain.y)
+        // ~58% fly toward a train's projected path; ~42% are transit/non-train targets!
+        val aimsAtTrain = Random.nextFloat() < 0.58f
+        if (aimsAtTrain) {
+            val chosenTrain = trains.random()
+            val corridor = UkraineRailMap.corridors.first { it.id == chosenTrain.corridorId }
+            val aimPoint: Offset = if (chosenTrain.status == TrainStatus.STOPPED || chosenTrain.status == TrainStatus.DAMAGED) {
+                // Aim slightly ahead along corridor rather than unfair direct hit on already stopped train
+                val ahead = (chosenTrain.progress + chosenTrain.direction * 0.11f).coerceIn(0.06f, 0.94f)
+                corridor.positionAt(ahead)
+            } else {
+                val leadProgress = (chosenTrain.progress + chosenTrain.direction * chosenTrain.maxCruiseSpeed * (2.1f + Random.nextFloat() * 0.7f))
+                    .coerceIn(0.05f, 0.95f)
+                corridor.positionAt(leadProgress)
+            }
+            val dx = aimPoint.x - spawnPos.x
+            val dy = aimPoint.y - spawnPos.y
+            val dist = hypot(dx, dy).coerceAtLeast(0.05f)
+            return AerialTarget(
+                id = nextEntityId++,
+                type = targetType,
+                x = spawnPos.x,
+                y = spawnPos.y,
+                vx = (dx / dist) * speed,
+                vy = (dy / dist) * speed,
+                targetX = aimPoint.x,
+                targetY = aimPoint.y,
+                targetTrainId = chosenTrain.id,
+                isAimedAtTrain = true,
+                hp = targetType.maxHp,
+                maxHp = targetType.maxHp,
+            )
         } else {
-            // Predict train forward position ~1.7..2.4 seconds ahead along corridor
-            val leadProgress = (chosenTrain.progress + chosenTrain.direction * chosenTrain.maxCruiseSpeed * (1.8f + Random.nextFloat() * 0.7f))
-                .coerceIn(0.05f, 0.95f)
-            corridor.positionAt(leadProgress)
+            // Non-train transit / regional target (not aiming at a train!)
+            val randomPoint = Offset(
+                Random.nextFloat().coerceIn(0.14f, 0.86f),
+                Random.nextFloat().coerceIn(0.16f, 0.84f),
+            )
+            val dx = randomPoint.x - spawnPos.x
+            val dy = randomPoint.y - spawnPos.y
+            val dist = hypot(dx, dy).coerceAtLeast(0.05f)
+            return AerialTarget(
+                id = nextEntityId++,
+                type = targetType,
+                x = spawnPos.x,
+                y = spawnPos.y,
+                vx = (dx / dist) * speed,
+                vy = (dy / dist) * speed,
+                targetX = randomPoint.x,
+                targetY = randomPoint.y,
+                targetTrainId = null,
+                isAimedAtTrain = false,
+                hp = targetType.maxHp,
+                maxHp = targetType.maxHp,
+            )
         }
-
-        val dx = aimPoint.x - spawnPos.x
-        val dy = aimPoint.y - spawnPos.y
-        val dist = hypot(dx, dy).coerceAtLeast(0.05f)
-        val vx = (dx / dist) * speed
-        val vy = (dy / dist) * speed
-
-        // Give slightly curved or angled look via heading
-        return AerialTarget(
-            id = nextEntityId++,
-            type = targetType,
-            x = spawnPos.x,
-            y = spawnPos.y,
-            vx = vx,
-            vy = vy,
-            targetX = aimPoint.x,
-            targetY = aimPoint.y,
-            targetTrainId = chosenTrain.id,
-            isHomingOnTrain = isHoming,
-            hp = targetType.maxHp,
-            maxHp = targetType.maxHp,
-        )
     }
 
-    private fun chooseTargetType(level: Int): TargetType {
+    private fun chooseTargetTypeForWave(wave: Int): TargetType {
         val r = Random.nextFloat()
-        return when {
-            level == 1 -> if (r < 0.82f) TargetType.SHAHED_UAV else TargetType.JET_UAV
-            level == 2 -> when {
-                r < 0.58f -> TargetType.SHAHED_UAV
-                r < 0.90f -> TargetType.JET_UAV
-                else -> TargetType.MISSILE
-            }
-            level == 3 -> when {
-                r < 0.42f -> TargetType.SHAHED_UAV
-                r < 0.78f -> TargetType.JET_UAV
+        return when (wave) {
+            // Wave 1: ONLY standard UAVs (БПЛА)
+            1 -> TargetType.SHAHED_UAV
+            // Wave 2: Mix of БПЛА + Реактивні БПЛА
+            2 -> if (r < 0.55f) TargetType.SHAHED_UAV else TargetType.JET_UAV
+            // Wave 3+: БПЛА + Реактивні БПЛА + Ракети
+            3 -> when {
+                r < 0.38f -> TargetType.SHAHED_UAV
+                r < 0.74f -> TargetType.JET_UAV
                 else -> TargetType.MISSILE
             }
             else -> when {
-                r < 0.32f -> TargetType.SHAHED_UAV
-                r < 0.68f -> TargetType.JET_UAV
+                r < 0.28f -> TargetType.SHAHED_UAV
+                r < 0.64f -> TargetType.JET_UAV
                 else -> TargetType.MISSILE
             }
         }
     }
 
-    private fun createTrainsForLevel(level: Int, existing: List<TrainState>): List<TrainState> {
-        val activeCorridors = UkraineRailMap.corridors.filter { it.unlockLevel <= level }
-        val existingById = existing.associateBy { it.corridorId }
-        return activeCorridors.mapIndexed { idx, corridor ->
-            existingById[corridor.id] ?: run {
-                val initialProgress = ((idx * 0.27f) + 0.18f) % 0.8f + 0.1f
-                val dir = if (idx % 2 == 0) 1 else -1
-                val pos = corridor.positionAt(initialProgress)
-                val angle = corridor.headingAngleRadAt(initialProgress, dir)
-                TrainState(
-                    id = "train_${corridor.id}",
-                    number = corridor.trainNumber,
-                    routeName = corridor.routeName,
-                    corridorId = corridor.id,
-                    progress = initialProgress,
-                    direction = dir,
-                    speedFraction = 1f,
-                    maxCruiseSpeed = 0.068f + idx * 0.004f,
-                    commandedStop = false,
-                    status = TrainStatus.MOVING,
-                    x = pos.x,
-                    y = pos.y,
-                    angleRad = angle,
-                )
-            }
+    private fun waveSpawnCount(wave: Int, difficulty: DifficultyLevel): Int {
+        val base = when (difficulty) {
+            DifficultyLevel.EASY -> 5
+            DifficultyLevel.MEDIUM -> 7
+            DifficultyLevel.HARD -> 10
         }
+        return base + (wave - 1) * 2
+    }
+
+    private fun createTrainsForDifficulty(difficulty: DifficultyLevel): List<TrainState> {
+        val activeCorridors = UkraineRailMap.corridors
+            .filter { it.minDifficulty.ordinal <= difficulty.ordinal }
+            .take(difficulty.maxTrains)
+
+        return activeCorridors.mapIndexed { idx, corridor ->
+            val initialProgress = ((idx * 0.23f) + 0.16f) % 0.78f + 0.11f
+            val dir = if (idx % 2 == 0) 1 else -1
+            val pos = corridor.positionAt(initialProgress)
+            val angle = corridor.headingAngleRadAt(initialProgress, dir)
+            TrainState(
+                id = "train_${corridor.id}",
+                number = corridor.trainNumber,
+                routeName = corridor.routeName,
+                category = corridor.category,
+                corridorId = corridor.id,
+                progress = initialProgress,
+                direction = dir,
+                speedFraction = 1f,
+                maxCruiseSpeed = corridor.baseCruiseSpeed,
+                commandedStop = false,
+                status = TrainStatus.MOVING,
+                x = pos.x,
+                y = pos.y,
+                angleRad = angle,
+            )
+        }
+    }
+
+    private fun clampCamera(x: Float, y: Float, scale: Float): Pair<Float, Float> {
+        if (scale <= 1.01f) return 0.5f to 0.5f
+        val halfSpan = 0.5f / scale
+        return x.coerceIn(halfSpan, 1f - halfSpan) to y.coerceIn(halfSpan, 1f - halfSpan)
+    }
+
+    private fun distancePointToSegment(
+        px: Float,
+        py: Float,
+        ax: Float,
+        ay: Float,
+        bx: Float,
+        by: Float,
+    ): Float {
+        val dx = bx - ax
+        val dy = by - ay
+        val lenSq = dx * dx + dy * dy
+        if (lenSq < 1e-6f) return hypot(px - ax, py - ay)
+        val t = (((px - ax) * dx + (py - ay) * dy) / lenSq).coerceIn(0f, 1f)
+        return hypot(px - (ax + t * dx), py - (ay + t * dy))
     }
 
     override fun onCleared() {
         super.onCleared()
         loopJob?.cancel()
+    }
+
+    companion object {
+        const val BREAK_DURATION_SEC = 15f
     }
 }

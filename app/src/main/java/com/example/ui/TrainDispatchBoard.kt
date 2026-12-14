@@ -30,24 +30,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.game.TrainCategory
 import com.example.game.TrainState
 import com.example.game.TrainStatus
 import com.example.ui.theme.UzAlertRed
 import com.example.ui.theme.UzAlertRedContainer
+import com.example.ui.theme.UzAzureLight
 import com.example.ui.theme.UzAzurePrimary
 import com.example.ui.theme.UzGoldAmber
 import com.example.ui.theme.UzGoldContainer
 import com.example.ui.theme.UzNightBg
 import com.example.ui.theme.UzOutline
 import com.example.ui.theme.UzRadarCyan
+import com.example.ui.theme.UzRadarCyanContainer
 import com.example.ui.theme.UzSafeGreen
 import com.example.ui.theme.UzSafeGreenContainer
 import com.example.ui.theme.UzSurface
@@ -61,12 +64,19 @@ import java.util.Locale
 fun TrainDispatchBoard(
     trains: List<TrainState>,
     selectedTrainId: String?,
-    onSelectTrain: (String) -> Unit,
+    onSelectAndFocusTrain: (String) -> Unit,
     onToggleStop: (String) -> Unit,
     onEmergencyStopThreatened: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val threatenedCount = trains.count { it.isThreatened && !it.commandedStop && it.status != TrainStatus.DAMAGED }
+    // Show threatened trains first on the board so players on big maps never miss them!
+    val sortedTrains = remember(trains) {
+        trains.sortedWith(
+            compareByDescending<TrainState> { it.isThreatened }
+                .thenByDescending { it.status == TrainStatus.DAMAGED }
+        )
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -125,7 +135,7 @@ fun TrainDispatchBoard(
                     }
                 } else {
                     Text(
-                        text = "АКТИВНИХ: ${trains.size}",
+                        text = "ПОЇЗДІВ: ${trains.size}",
                         style = MaterialTheme.typography.labelMedium,
                         color = UzRadarCyan,
                     )
@@ -138,11 +148,11 @@ fun TrainDispatchBoard(
                     .heightIn(max = 178.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(trains, key = { it.id }) { train ->
+                items(sortedTrains, key = { it.id }) { train ->
                     TrainBoardRow(
                         train = train,
                         isSelected = train.id == selectedTrainId,
-                        onSelect = { onSelectTrain(train.id) },
+                        onSelect = { onSelectAndFocusTrain(train.id) },
                         onToggleStop = { onToggleStop(train.id) },
                     )
                 }
@@ -170,11 +180,13 @@ private fun TrainBoardRow(
         else -> UzOutline.copy(alpha = 0.6f)
     }
 
+    val isElektrycka = train.category == TrainCategory.ELEKTRYCHKA
     val statusColor = when {
         train.status == TrainStatus.DAMAGED -> UzAlertRed
         train.isThreatened -> UzGoldAmber
         train.status == TrainStatus.STOPPED -> UzRadarCyan
         train.status == TrainStatus.BRAKING -> UzGoldAmber
+        isElektrycka -> UzRadarCyan
         else -> UzSafeGreen
     }
 
@@ -190,7 +202,6 @@ private fun TrainBoardRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // LED status indicator dot
         Box(
             modifier = Modifier
                 .size(10.dp)
@@ -198,12 +209,23 @@ private fun TrainBoardRow(
                 .background(statusColor)
         )
 
-        // Train number + route
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (isElektrycka) UzRadarCyanContainer else UzAzurePrimary.copy(alpha = 0.25f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = train.category.badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isElektrycka) UzRadarCyan else UzAzureLight,
+                    )
+                }
                 Text(
                     text = train.number,
                     style = MaterialTheme.typography.labelLarge,
@@ -242,7 +264,6 @@ private fun TrainBoardRow(
             }
         }
 
-        // Stop / Resume button (>= 48dp touch height)
         val isStoppedOrBraking = train.commandedStop || train.status == TrainStatus.STOPPED || train.status == TrainStatus.BRAKING
         val btnColor = when {
             train.status == TrainStatus.DAMAGED -> UzSurfaceHigh

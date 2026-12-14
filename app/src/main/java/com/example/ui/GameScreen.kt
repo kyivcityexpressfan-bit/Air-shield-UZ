@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,14 +21,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -57,8 +64,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.game.DifficultyLevel
 import com.example.game.GameEngineViewModel
 import com.example.game.GameUiState
+import com.example.game.WavePhase
 import com.example.ui.theme.UzAlertRed
 import com.example.ui.theme.UzAlertRedContainer
 import com.example.ui.theme.UzAzurePrimary
@@ -68,10 +77,12 @@ import com.example.ui.theme.UzNightBg
 import com.example.ui.theme.UzOutline
 import com.example.ui.theme.UzRadarCyan
 import com.example.ui.theme.UzSafeGreen
+import com.example.ui.theme.UzSafeGreenContainer
 import com.example.ui.theme.UzSurface
 import com.example.ui.theme.UzSurfaceHigh
 import com.example.ui.theme.UzTextPrimary
 import com.example.ui.theme.UzTextSecondary
+import kotlin.math.ceil
 
 @Composable
 fun GameScreen(
@@ -114,22 +125,31 @@ fun GameScreen(
                     onOpenLeaderboard = onOpenLeaderboard,
                 )
 
-                // Alert or Level-Up strip
+                // Alert or Wave/Break banner strip
                 AnimatedVisibility(
-                    visible = state.alertBanner != null || state.levelBanner != null,
+                    visible = state.alertBanner != null || state.waveBanner != null,
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
-                    val isAlert = state.alertBanner != null && state.alertBanner!!.contains("ПРИЛІТ")
-                    val text = state.alertBanner ?: state.levelBanner ?: ""
+                    val isHitAlert = state.alertBanner != null && state.alertBanner!!.contains("ПРИЛІТ")
+                    val isBreakBanner = state.alertBanner == null && state.wavePhase == WavePhase.BREAK
+                    val text = state.alertBanner ?: state.waveBanner ?: ""
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (isAlert) UzAlertRedContainer else UzGoldContainer,
+                        color = when {
+                            isHitAlert -> UzAlertRedContainer
+                            isBreakBanner -> UzSafeGreenContainer
+                            else -> UzGoldContainer
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(
                                 1.dp,
-                                if (isAlert) UzAlertRed else UzGoldAmber,
+                                when {
+                                    isHitAlert -> UzAlertRed
+                                    isBreakBanner -> UzSafeGreen
+                                    else -> UzGoldAmber
+                                },
                                 RoundedCornerShape(10.dp),
                             ),
                     ) {
@@ -139,9 +159,13 @@ fun GameScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Warning,
+                                imageVector = if (isBreakBanner) Icons.Filled.Shield else Icons.Filled.Warning,
                                 contentDescription = null,
-                                tint = if (isAlert) UzAlertRed else UzGoldAmber,
+                                tint = when {
+                                    isHitAlert -> UzAlertRed
+                                    isBreakBanner -> UzSafeGreen
+                                    else -> UzGoldAmber
+                                },
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
@@ -156,7 +180,6 @@ fun GameScreen(
                 }
 
                 if (isWide) {
-                    // Adaptive Side-by-Side Layout for tablets / foldables
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -166,6 +189,8 @@ fun GameScreen(
                         RadarMapCanvas(
                             state = state,
                             onMapTap = viewModel::onRadarTap,
+                            onPanCamera = viewModel::panCamera,
+                            onResetCamera = viewModel::resetCamera,
                             modifier = Modifier
                                 .weight(1.25f)
                                 .fillMaxHeight(),
@@ -179,7 +204,7 @@ fun GameScreen(
                             TrainDispatchBoard(
                                 trains = state.trains,
                                 selectedTrainId = state.selectedTrainId,
-                                onSelectTrain = viewModel::selectTrain,
+                                onSelectAndFocusTrain = viewModel::selectAndFocusTrain,
                                 onToggleStop = viewModel::toggleTrainStop,
                                 onEmergencyStopThreatened = viewModel::emergencyStopAllThreatened,
                                 modifier = Modifier.weight(1f),
@@ -192,10 +217,11 @@ fun GameScreen(
                         }
                     }
                 } else {
-                    // Phone vertical tactical cockpit: Radar + Табло + Спецтехніка
                     RadarMapCanvas(
                         state = state,
                         onMapTap = viewModel::onRadarTap,
+                        onPanCamera = viewModel::panCamera,
+                        onResetCamera = viewModel::resetCamera,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
@@ -203,7 +229,7 @@ fun GameScreen(
                     TrainDispatchBoard(
                         trains = state.trains,
                         selectedTrainId = state.selectedTrainId,
-                        onSelectTrain = viewModel::selectTrain,
+                        onSelectAndFocusTrain = viewModel::selectAndFocusTrain,
                         onToggleStop = viewModel::toggleTrainStop,
                         onEmergencyStopThreatened = viewModel::emergencyStopAllThreatened,
                     )
@@ -216,12 +242,21 @@ fun GameScreen(
             }
         }
 
+        // Pre-Shift Difficulty Picker Overlay
+        if (state.showDifficultyPicker) {
+            DifficultyPickerOverlay(
+                selected = state.difficulty,
+                onSelectDifficulty = { viewModel.startNewShift(it) },
+                onOpenLeaderboard = onOpenLeaderboard,
+            )
+        }
+
         // Pause Overlay
-        if (state.isPaused && !state.isGameOver) {
+        if (state.isPaused && !state.isGameOver && !state.showDifficultyPicker) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(UzNightBg.copy(alpha = 0.78f)),
+                    .background(UzNightBg.copy(alpha = 0.80f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
@@ -234,7 +269,7 @@ fun GameScreen(
                     Column(
                         modifier = Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
                             text = "ПАУЗА МОНІТОРИНГУ",
@@ -242,7 +277,7 @@ fun GameScreen(
                             color = UzGoldAmber,
                         )
                         Text(
-                            text = "Рівень ${state.level} • Рахунок ${state.score}",
+                            text = "Хвиля ${state.wave} • ${state.difficulty.title} • Рахунок ${state.score}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = UzTextSecondary,
                         )
@@ -257,12 +292,12 @@ fun GameScreen(
                                 Text("ПРОДОВЖИТИ")
                             }
                             OutlinedButton(
-                                onClick = viewModel::startNewShift,
+                                onClick = { viewModel.openDifficultyPicker() },
                                 modifier = Modifier.minimumInteractiveComponentSize(),
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = null, tint = UzGoldAmber)
+                                Icon(Icons.Filled.Map, contentDescription = null, tint = UzGoldAmber)
                                 Spacer(Modifier.width(6.dp))
-                                Text("ЗАНОВО", color = UzGoldAmber)
+                                Text("МАПА / ЗАНОВО", color = UzGoldAmber)
                             }
                         }
                     }
@@ -274,13 +309,111 @@ fun GameScreen(
         if (state.isGameOver) {
             GameOverOverlay(
                 state = state,
-                onRestart = viewModel::startNewShift,
+                onRestart = { viewModel.openDifficultyPicker() },
                 onOpenLeaderboard = onOpenLeaderboard,
             )
         }
 
         if (showGuide) {
             GuideDialog(onDismiss = { showGuide = false })
+        }
+    }
+}
+
+@Composable
+private fun DifficultyPickerOverlay(
+    selected: DifficultyLevel,
+    onSelectDifficulty: (DifficultyLevel) -> Unit,
+    onOpenLeaderboard: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(UzNightBg.copy(alpha = 0.92f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = UzSurface,
+            modifier = Modifier
+                .padding(18.dp)
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .border(1.5.dp, UzOutline, RoundedCornerShape(22.dp)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "ОБЕРІТЬ СКЛАДНІСТЬ ТА МАПУ",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = UzGoldAmber,
+                )
+                Text(
+                    text = "Тривоги йдуть хвилями (БПЛА → Реактивні → Ракети) з перервами по 15 секунд. Зупиняйте поїзди та електрички лише тоді, коли ціль загрожує колії.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = UzTextSecondary,
+                )
+
+                DifficultyLevel.entries.forEach { diff ->
+                    val accent = when (diff) {
+                        DifficultyLevel.EASY -> UzSafeGreen
+                        DifficultyLevel.MEDIUM -> UzGoldAmber
+                        DifficultyLevel.HARD -> UzAlertRed
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (diff == selected) UzSurfaceHigh else UzNightBg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.5.dp, accent.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
+                            .clickable { onSelectDifficulty(diff) }
+                            .testTag("difficulty_${diff.name.lowercase()}"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = diff.title.uppercase(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = accent,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = diff.subtitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = UzTextPrimary,
+                                )
+                            }
+                            Text(
+                                text = "СТАРТ",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = accent,
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onOpenLeaderboard,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize(),
+                ) {
+                    Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = UzGoldAmber)
+                    Spacer(Modifier.width(8.dp))
+                    Text("ПЕРЕГЛЯНУТИ ТАБЛИЦЮ ЛІДЕРІВ", color = UzGoldAmber)
+                }
+            }
         }
     }
 }
@@ -297,6 +430,7 @@ private fun TopTacticalHud(
         state.networkIntegrity >= 30 -> UzGoldAmber
         else -> UzAlertRed
     }
+    val isBreak = state.wavePhase == WavePhase.BREAK
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -314,7 +448,6 @@ private fun TopTacticalHud(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Level & Score
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -322,14 +455,18 @@ private fun TopTacticalHud(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(UzAzurePrimary.copy(alpha = 0.22f))
-                            .border(1.dp, UzAzurePrimary, RoundedCornerShape(8.dp))
+                            .background(if (isBreak) UzSafeGreenContainer else UzAlertRedContainer)
+                            .border(1.dp, if (isBreak) UzSafeGreen else UzAlertRed, RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = "РІВ.${state.level}",
+                            text = if (isBreak) {
+                                "ВІДБІЙ ${ceil(state.phaseRemainingSec).toInt()}с"
+                            } else {
+                                "ТРИВОГА • ХВ.${state.wave}"
+                            },
                             style = MaterialTheme.typography.labelLarge,
-                            color = UzRadarCyan,
+                            color = if (isBreak) UzSafeGreen else UzAlertRed,
                         )
                     }
                     Column {
@@ -346,7 +483,6 @@ private fun TopTacticalHud(
                     }
                 }
 
-                // Action icons
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onOpenGuide,
@@ -387,7 +523,6 @@ private fun TopTacticalHud(
                 }
             }
 
-            // Network integrity + Level progress
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -449,7 +584,7 @@ private fun GameOverOverlay(
                     color = UzAlertRed,
                 )
                 Text(
-                    text = "Підсумковий звіт моніторингової групи",
+                    text = "Складність: ${state.difficulty.title}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = UzTextSecondary,
                 )
@@ -464,7 +599,7 @@ private fun GameOverOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SummaryStatRow("Набрано очок", "${state.score}", UzGoldAmber)
-                        SummaryStatRow("Досягнутий рівень", "${state.level}", UzRadarCyan)
+                        SummaryStatRow("Пройдено хвиль", "${state.wave}", UzRadarCyan)
                         SummaryStatRow("Врятовано поїздів", "${state.trainsSaved}", UzSafeGreen)
                         SummaryStatRow("Збито повітряних цілей", "${state.threatsNeutralized}", UzAzurePrimary)
                         SummaryStatRow("Прильотів у поїзди", "${state.hitsTaken}", UzAlertRed)
@@ -537,7 +672,7 @@ private fun GameOverOverlay(
 }
 
 @Composable
-private fun SummaryStatRow(label: String, value: String, color: androidx.compose.ui.graphics.Color) {
+private fun SummaryStatRow(label: String, value: String, color: Color) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
