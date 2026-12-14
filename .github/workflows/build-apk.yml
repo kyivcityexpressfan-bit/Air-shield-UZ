@@ -29,10 +29,21 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Accept Android SDK licenses
+      - name: Prepare Android SDK and licenses
         run: |
-          if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_DIR" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            set +o pipefail
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            set -o pipefail
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platforms;android-36.1" "build-tools;36.0.0" || true
           fi
 
       - name: Set up Gradle
@@ -70,17 +81,54 @@ jobs:
           else
             GRADLE_CMD="gradle"
           fi
-
           mkdir -p dist-apk
-          $GRADLE_CMD assembleDebug --no-daemon
+
+          set +e
+          $GRADLE_CMD assembleDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --stacktrace \
+            --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8" \
+            2>&1 | tee build-apk.log
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            {
+              echo "### Gradle Build Failed (exit $BUILD_STATUS)"
+              echo '```'
+              tail -n 100 build-apk.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$BUILD_STATUS"
+          fi
+
           cp app/build/outputs/apk/debug/app-debug.apk dist-apk/ZaliznychnyiDozor.apk
 
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -di > my-upload-key.jks
             export KEYSTORE_PATH="$PWD/my-upload-key.jks"
-            $GRADLE_CMD assembleRelease --no-daemon
+            $GRADLE_CMD assembleRelease \
+              --no-daemon \
+              --no-configuration-cache \
+              --max-workers=2 \
+              --stacktrace \
+              --console=plain \
+              -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8" \
+              2>&1 | tee -a build-apk.log
             cp app/build/outputs/apk/release/app-release.apk dist-apk/ZaliznychnyiDozor-release.apk
           fi
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-apk-log
+          path: build-apk.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
