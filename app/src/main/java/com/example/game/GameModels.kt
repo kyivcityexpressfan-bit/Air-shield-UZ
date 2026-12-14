@@ -72,6 +72,12 @@ enum class AlertLevel(val label: String) {
     RED_MISSILE("ЧЕРВОНА ТРИВОГА • РАКЕТА ≤70 км"),
 }
 
+enum class RadarTheme(val title: String) {
+    NIGHT_RADAR("Нічний"),
+    FLIR_THERMAL("Тепловізор"),
+    COMMAND_BLUE("Штабний"),
+}
+
 data class SettlementNode(
     val id: String,
     val name: String,
@@ -257,7 +263,7 @@ enum class TargetType(
 ) {
     SHAHED_UAV(
         title = "БПЛА",
-        baseSpeed = 0.052f,
+        baseSpeed = 0.032f,
         maxHp = 1.0f,
         blastRadius = 0.058f,
         damage = 14,
@@ -267,7 +273,7 @@ enum class TargetType(
     ),
     JET_UAV(
         title = "Реактивний БПЛА",
-        baseSpeed = 0.090f,
+        baseSpeed = 0.056f,
         maxHp = 1.5f,
         blastRadius = 0.065f,
         damage = 20,
@@ -277,7 +283,7 @@ enum class TargetType(
     ),
     MISSILE(
         title = "Ракета",
-        baseSpeed = 0.135f,
+        baseSpeed = 0.084f,
         maxHp = 2.4f,
         blastRadius = 0.075f,
         damage = 28,
@@ -311,6 +317,7 @@ data class AerialTarget(
     val hp: Float,
     val maxHp: Float,
     val jammedSlowFactor: Float = 1f,
+    val trail: List<Offset> = emptyList(),
 ) {
     val isAimedAtTrain: Boolean get() = aimKind == TargetAimKind.TRAIN
     val isAimedAtCity: Boolean get() = aimKind == TargetAimKind.CITY
@@ -367,7 +374,31 @@ data class PlacedPvo(
     val type: PvoDefenseType,
     val x: Float,
     val y: Float,
+    val level: Int = 1,
     val kills: Int = 0,
+) {
+    val effectiveRadius: Float get() = type.radius * (1f + (level - 1) * 0.15f)
+    val dpsMultiplier: Float get() = 1f + (level - 1) * 0.42f
+    val upgradeCost: Int get() = (type.costCoins * 0.70f * level).toInt()
+    val sellRefund: Int get() = ((type.costCoins * level) * 0.60f).toInt()
+}
+
+data class SupplyDrop(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val coinsReward: Int,
+    val integrityReward: Int,
+    val remainingSec: Float,
+    val maxSec: Float,
+    val label: String,
+)
+
+data class RadioLogEntry(
+    val id: Long,
+    val timeStr: String,
+    val message: String,
+    val isUrgent: Boolean = false,
 )
 
 enum class SpecialUnitType(
@@ -470,12 +501,18 @@ data class GameUiState(
     val saveError: String? = null,
     val selectedTrainId: String? = null,
     val selectedCityId: String? = null,
+    val selectedPvoId: Long? = null,
     val armedUnit: SpecialUnitType? = null,
     val armedPvo: PvoDefenseType? = null,
     val armedSandboxTarget: TargetType? = null,
     val sandboxAutoWaves: Boolean = false,
     val sandboxGodMode: Boolean = true,
     val sandboxTimeScale: Float = 1f,
+    val radarTheme: RadarTheme = RadarTheme.NIGHT_RADAR,
+    val isMuted: Boolean = false,
+    val comboStreak: Int = 0,
+    val maxComboStreak: Int = 0,
+    val manualFireCooldownSec: Float = 0f,
     val unitCooldowns: Map<SpecialUnitType, Float> = SpecialUnitType.entries.associateWith { 0f },
     val trains: List<TrainState> = emptyList(),
     val autoRepairTrains: List<AutoRepairTrain> = emptyList(),
@@ -485,8 +522,10 @@ data class GameUiState(
     val placedPvo: List<PlacedPvo> = emptyList(),
     val targets: List<AerialTarget> = emptyList(),
     val deployedUnits: List<DeployedUnit> = emptyList(),
+    val supplyDrops: List<SupplyDrop> = emptyList(),
     val impacts: List<ImpactEvent> = emptyList(),
     val beams: List<InterceptorBeam> = emptyList(),
+    val radioLog: List<RadioLogEntry> = emptyList(),
     val alertBanner: String? = null,
     val waveBanner: String? = null,
     val screenShake: Float = 0f,

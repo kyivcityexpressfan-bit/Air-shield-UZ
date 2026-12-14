@@ -3,6 +3,7 @@ package com.example.game
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.TacticalSoundEngine
 import com.example.data.MonitoringRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,9 +24,11 @@ class GameEngineViewModel(
     private val _uiState = MutableStateFlow(GameUiState())
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
+    private val soundEngine = TacticalSoundEngine()
     private var loopJob: Job? = null
     private var nextEntityId = 1L
     private var spawnTimerSec = 1.6f
+    private var supplyDropTimerSec = 14f
     private var elapsedAccumulatorSec = 0f
     private var scoreAccumulator = 0f
     private var coinAccumulator = 0f
@@ -41,7 +44,8 @@ class GameEngineViewModel(
     fun startNewShift(difficulty: DifficultyLevel = _uiState.value.difficulty) {
         loopJob?.cancel()
         nextEntityId = 1L
-        spawnTimerSec = 1.4f
+        spawnTimerSec = 1.6f
+        supplyDropTimerSec = 13f
         elapsedAccumulatorSec = 0f
         scoreAccumulator = 0f
         coinAccumulator = 0f
@@ -61,6 +65,17 @@ class GameEngineViewModel(
         val isSandbox = difficulty == DifficultyLevel.SANDBOX
         val wave1Spawns = waveSpawnCount(wave = 1, difficulty = difficulty)
         val wave1RailBudget = railStrikeBudgetForWave(wave = 1, maxSpawns = wave1Spawns)
+        val prevTheme = _uiState.value.radarTheme
+        val prevMuted = _uiState.value.isMuted
+
+        val initialLog = listOf(
+            RadioLogEntry(
+                id = nextEntityId++,
+                timeStr = formatGameClock(startClock),
+                message = if (isSandbox) "Пісочниця активована • Усі 15 маршрутів на зв'язку" else "Зміну відкрито • Радар +100 км онлайн",
+                isUrgent = false,
+            )
+        )
 
         _uiState.value = GameUiState(
             difficulty = difficulty,
@@ -85,10 +100,13 @@ class GameEngineViewModel(
             sandboxAutoWaves = false,
             sandboxGodMode = true,
             sandboxTimeScale = 1f,
+            radarTheme = prevTheme,
+            isMuted = prevMuted,
+            radioLog = initialLog,
             waveBanner = if (isSandbox) {
-                "ПІСОЧНИЦЯ • БЕЗЛІМІТ ППО І СПЕЦТЕХНІКИ • ОБЕРІТЬ ЦІЛЬ ЗНИЗУ ДЛЯ ЗАПУСКУ"
+                "ПІСОЧНИЦЯ • БЕЗЛІМІТ ППО І СПЕЦТЕХНІКИ • ТИЦЬНІТЬ ПО ЦІЛІ ДЛЯ СТРІЛЬБИ"
             } else {
-                "ХВИЛЯ 1 • РАДАР +100 КМ • ЗАГРОЗА МІСТАМ І КОЛІЯМ"
+                "ХВИЛЯ 1 • РАДАР +100 КМ • ТИЦЬНІТЬ ПО ЦІЛЯХ ДЛЯ ВОГНЮ МВГ"
             },
             cameraCenterX = 0.5f,
             cameraCenterY = 0.46f,
@@ -138,8 +156,78 @@ class GameEngineViewModel(
         }
     }
 
+    fun toggleMute() {
+        _uiState.update { state ->
+            val next = !state.isMuted
+            soundEngine.isMuted = next
+            state.copy(isMuted = next)
+        }
+    }
+
+    fun cycleRadarTheme() {
+        _uiState.update { state ->
+            val all = RadarTheme.entries
+            val next = all[(state.radarTheme.ordinal + 1) % all.size]
+            state.copy(radarTheme = next)
+        }
+    }
+
     fun dismissSelectedCity() {
         _uiState.update { it.copy(selectedCityId = null) }
+    }
+
+    fun dismissSelectedPvo() {
+        _uiState.update { it.copy(selectedPvoId = null) }
+    }
+
+    fun upgradeSelectedPvo() {
+        _uiState.update { state ->
+            val pvoId = state.selectedPvoId ?: return@update state
+            val pvo = state.placedPvo.firstOrNull { it.id == pvoId } ?: return@update state
+            if (pvo.level >= 3) return@update state
+            val isSandbox = state.difficulty == DifficultyLevel.SANDBOX
+            val cost = pvo.upgradeCost
+            if (!isSandbox && state.coins < cost) {
+                alertBannerTimerSec = 2.0f
+                return@update state.copy(alertBanner = "Для апгрейду потрібно $cost монет")
+            }
+            soundEngine.playCoin()
+            state.copy(
+                coins = if (isSandbox) SANDBOX_COINS else state.coins - cost,
+                placedPvo = state.placedPvo.map { if (it.id == pvoId) it.copy(level = it.level + 1) else it },
+                impacts = state.impacts + ImpactEvent(
+                    id = nextEntityId++,
+                    x = pvo.x,
+                    y = pvo.y,
+                    radius = pvo.effectiveRadius * 0.45f,
+                    isTrainHit = false,
+                    label = "LVL ${pvo.level + 1} ▲",
+                ),
+            )
+        }
+    }
+
+    fun sellSelectedPvo() {
+        _uiState.update { state ->
+            val pvoId = state.selectedPvoId ?: return@update state
+            val pvo = state.placedPvo.firstOrNull { it.id == pvoId } ?: return@update state
+            val isSandbox = state.difficulty == DifficultyLevel.SANDBOX
+            val refund = pvo.sellRefund
+            soundEngine.playCoin()
+            state.copy(
+                coins = if (isSandbox) SANDBOX_COINS else state.coins + refund,
+                placedPvo = state.placedPvo.filterNot { it.id == pvoId },
+                selectedPvoId = null,
+                impacts = state.impacts + ImpactEvent(
+                    id = nextEntityId++,
+                    x = pvo.x,
+                    y = pvo.y,
+                    radius = 0.07f,
+                    isTrainHit = false,
+                    label = if (isSandbox) "ДЕМОНТАЖ" else "+$refund🪙",
+                ),
+            )
+        }
     }
 
     fun panCamera(deltaNormX: Float, deltaNormY: Float) {
@@ -161,11 +249,13 @@ class GameEngineViewModel(
 
     fun toggleTrainStop(trainId: String) {
         _uiState.update { state ->
+            var didStop = true
             val updated = state.trains.map { train ->
                 if (train.id != trainId || train.status == TrainStatus.DAMAGED) {
                     train
                 } else {
                     val stop = !train.commandedStop
+                    didStop = stop
                     train.copy(
                         commandedStop = stop,
                         isBoosted = if (stop) false else train.isBoosted,
@@ -178,6 +268,7 @@ class GameEngineViewModel(
                     )
                 }
             }
+            soundEngine.playTrainCommand(didStop)
             state.copy(trains = updated, selectedTrainId = trainId)
         }
     }
@@ -204,6 +295,7 @@ class GameEngineViewModel(
                     )
                 }
             }
+            soundEngine.playTrainCommand(isStop = false)
             state.copy(trains = updated, selectedTrainId = trainId)
         }
     }
@@ -221,6 +313,7 @@ class GameEngineViewModel(
                     train
                 }
             }
+            soundEngine.playTrainCommand(isStop = true)
             state.copy(trains = updated)
         }
     }
@@ -306,6 +399,36 @@ class GameEngineViewModel(
         }
     }
 
+    fun spawnSupplyDropNow() {
+        _uiState.update { state ->
+            val drop = createSupplyDrop(state.cities)
+            state.copy(supplyDrops = state.supplyDrops + drop)
+        }
+    }
+
+    fun triggerSandboxWaveNow() {
+        _uiState.update { state ->
+            if (state.difficulty != DifficultyLevel.SANDBOX || state.trains.isEmpty()) return@update state
+            val newTargets = (1..4).map { idx ->
+                spawnAerialTarget(
+                    wave = state.wave + 1,
+                    difficulty = DifficultyLevel.SANDBOX,
+                    trains = state.trains,
+                    cities = state.cities,
+                    infrastructure = state.infrastructure,
+                    remainingSpawns = 5 - idx,
+                    railBudgetRemaining = if (idx == 1) 1 else 0,
+                ).first
+            }
+            soundEngine.playAlert(isRed = true)
+            waveBannerTimerSec = 2.6f
+            state.copy(
+                targets = state.targets + newTargets,
+                waveBanner = "ПІСОЧНИЦЯ • ЗАЛП ХВИЛІ (+4 ЦІЛІ)",
+            )
+        }
+    }
+
     fun clearSandboxSky() {
         _uiState.update { state ->
             if (state.difficulty != DifficultyLevel.SANDBOX) return@update state
@@ -338,6 +461,46 @@ class GameEngineViewModel(
             return
         }
 
+        // 1. Collect Supply Drop crate if tapped
+        val tappedDrop = state.supplyDrops.minByOrNull { hypot(it.x - mapX, it.y - mapY) }
+        if (tappedDrop != null && hypot(tappedDrop.x - mapX, tappedDrop.y - mapY) <= 0.075f) {
+            soundEngine.playCoin()
+            val isSandbox = state.difficulty == DifficultyLevel.SANDBOX
+            _uiState.update { s ->
+                s.copy(
+                    supplyDrops = s.supplyDrops.filterNot { it.id == tappedDrop.id },
+                    coins = if (isSandbox) SANDBOX_COINS else s.coins + tappedDrop.coinsReward,
+                    totalCoinsEarned = if (isSandbox) 0 else s.totalCoinsEarned + tappedDrop.coinsReward,
+                    networkIntegrity = (s.networkIntegrity + tappedDrop.integrityReward).coerceAtMost(100),
+                    score = s.score + 80,
+                    impacts = s.impacts + ImpactEvent(
+                        id = nextEntityId++,
+                        x = tappedDrop.x,
+                        y = tappedDrop.y,
+                        radius = 0.09f,
+                        isTrainHit = false,
+                        label = tappedDrop.label,
+                    ),
+                    radioLog = appendRadioLog(
+                        s.radioLog,
+                        s.gameTimeMinutes,
+                        "Волонтерський дрон доставив допомогу: ${tappedDrop.label}",
+                        isUrgent = false,
+                    ),
+                )
+            }
+            return
+        }
+
+        // 2. Tap aerial target directly to fire manual MVB interceptor burst!
+        val targetThreshold = 0.085f / state.difficulty.mapScale.coerceAtLeast(1f) + 0.03f
+        val tappedTarget = state.targets.minByOrNull { hypot(it.x - mapX, it.y - mapY) }
+        if (tappedTarget != null && hypot(tappedTarget.x - mapX, tappedTarget.y - mapY) <= targetThreshold) {
+            fireManualShotAtTarget(tappedTarget.id)
+            return
+        }
+
+        // 3. Tap train to Stop / Go
         val hitThreshold = 0.085f / state.difficulty.mapScale.coerceAtLeast(1f) + 0.025f
         val nearestTrain = state.trains.minByOrNull { hypot(it.x - mapX, it.y - mapY) }
         if (nearestTrain != null && hypot(nearestTrain.x - mapX, nearestTrain.y - mapY) <= hitThreshold) {
@@ -345,11 +508,83 @@ class GameEngineViewModel(
             return
         }
 
+        // 4. Tap placed PVO to inspect / upgrade / sell
+        val nearestPvo = state.placedPvo.minByOrNull { hypot(it.x - mapX, it.y - mapY) }
+        if (nearestPvo != null && hypot(nearestPvo.x - mapX, nearestPvo.y - mapY) <= 0.06f) {
+            _uiState.update { it.copy(selectedPvoId = nearestPvo.id, selectedCityId = null) }
+            return
+        }
+
+        // 5. Tap city for life/infra status
         val nearestCity = state.cities.minByOrNull { hypot(it.settlement.x - mapX, it.settlement.y - mapY) }
         if (nearestCity != null && hypot(nearestCity.settlement.x - mapX, nearestCity.settlement.y - mapY) <= hitThreshold) {
-            _uiState.update { it.copy(selectedCityId = nearestCity.settlement.id) }
-        } else if (state.selectedCityId != null) {
-            _uiState.update { it.copy(selectedCityId = null) }
+            _uiState.update { it.copy(selectedCityId = nearestCity.settlement.id, selectedPvoId = null) }
+        } else if (state.selectedCityId != null || state.selectedPvoId != null) {
+            _uiState.update { it.copy(selectedCityId = null, selectedPvoId = null) }
+        }
+    }
+
+    private fun fireManualShotAtTarget(targetId: Long) {
+        _uiState.update { state ->
+            val isSandbox = state.difficulty == DifficultyLevel.SANDBOX
+            if (!isSandbox && state.manualFireCooldownSec > 0f) return@update state
+            val target = state.targets.firstOrNull { it.id == targetId } ?: return@update state
+
+            val shooterOffset = state.placedPvo
+                .minByOrNull { hypot(it.x - target.x, it.y - target.y) }
+                ?.let { Offset(it.x, it.y) }
+                ?: state.cities
+                    .minByOrNull { hypot(it.settlement.x - target.x, it.settlement.y - target.y) }
+                    ?.let { Offset(it.settlement.x, it.settlement.y) }
+                ?: Offset(0.5f, 0.46f)
+
+            val manualDmg = 0.65f
+            val newHp = target.hp - manualDmg
+            val beam = InterceptorBeam(
+                id = nextEntityId++,
+                fromX = shooterOffset.x,
+                fromY = shooterOffset.y,
+                toX = target.x,
+                toY = target.y,
+                isMissileDefense = target.type == TargetType.MISSILE,
+            )
+
+            soundEngine.playShot(target.type == TargetType.MISSILE)
+
+            if (newHp <= 0f) {
+                val nextCombo = state.comboStreak + 1
+                val comboMult = comboBonusMultiplier(nextCombo)
+                val pts = (target.type.rewardIntercept * state.difficulty.scoreMultiplier * comboMult).toInt()
+                val coinBonus = if (nextCombo >= 3) 4 else 0
+                val totalCoins = target.type.coinReward + coinBonus
+                soundEngine.playExplosion(isHit = false)
+                soundEngine.playCoin()
+                state.copy(
+                    targets = state.targets.filterNot { it.id == targetId },
+                    beams = state.beams + beam,
+                    impacts = state.impacts + ImpactEvent(
+                        id = nextEntityId++,
+                        x = target.x,
+                        y = target.y,
+                        radius = target.type.blastRadius * 0.8f,
+                        isTrainHit = false,
+                        label = if (nextCombo >= 2) "x$nextCombo ЗБИТО! +$totalCoins🪙" else "ЗБИТО! +$totalCoins🪙",
+                    ),
+                    comboStreak = nextCombo,
+                    maxComboStreak = maxOf(state.maxComboStreak, nextCombo),
+                    threatsNeutralized = state.threatsNeutralized + 1,
+                    score = state.score + pts,
+                    coins = if (isSandbox) SANDBOX_COINS else state.coins + totalCoins,
+                    totalCoinsEarned = if (isSandbox) 0 else state.totalCoinsEarned + totalCoins,
+                    manualFireCooldownSec = if (isSandbox) 0.1f else 0.85f,
+                )
+            } else {
+                state.copy(
+                    targets = state.targets.map { if (it.id == targetId) it.copy(hp = newHp) else it },
+                    beams = state.beams + beam,
+                    manualFireCooldownSec = if (isSandbox) 0.1f else 0.85f,
+                )
+            }
         }
     }
 
@@ -833,18 +1068,19 @@ class GameEngineViewModel(
             var hpDrain = 0f
             var killerPvoId: Long? = null
 
-            // 4a. Permanent coin-bought PVO turrets
+            // 4a. Permanent coin-bought PVO turrets (with upgrade level multipliers!)
             for (pvo in state.placedPvo) {
                 val dist = hypot(pvo.x - target.x, pvo.y - target.y)
-                if (dist <= pvo.type.radius) {
+                if (dist <= pvo.effectiveRadius) {
                     if (pvo.type.slowFactor < 1f && target.type != TargetType.MISSILE) {
                         slowFactor = minOf(slowFactor, pvo.type.slowFactor)
                     }
-                    val dps = when (target.type) {
+                    val baseDps = when (target.type) {
                         TargetType.SHAHED_UAV -> pvo.type.dpsShahed
                         TargetType.JET_UAV -> pvo.type.dpsJet
                         TargetType.MISSILE -> pvo.type.dpsMissile
                     }
+                    val dps = baseDps * pvo.dpsMultiplier
                     if (dps > 0f) {
                         hpDrain += dps * dt
                         killerPvoId = pvo.id
@@ -928,13 +1164,13 @@ class GameEngineViewModel(
             val updatedHp = target.hp - hpDrain
             if (updatedHp <= 0f) {
                 neutralizedDelta++
-                val pts = (target.type.rewardIntercept * difficulty.scoreMultiplier).toInt()
                 val cReward = target.type.coinReward
-                actionScore += pts
+                actionScore += (target.type.rewardIntercept * difficulty.scoreMultiplier * comboBonusMultiplier(state.comboStreak + neutralizedDelta)).toInt()
                 earnedCoins += cReward
                 if (killerPvoId != null) {
                     pvoKillCounts[killerPvoId] = (pvoKillCounts[killerPvoId] ?: 0) + 1
                 }
+                soundEngine.playExplosion(isHit = false)
                 newImpacts.add(
                     ImpactEvent(
                         id = nextEntityId++,
@@ -969,6 +1205,7 @@ class GameEngineViewModel(
                     hitsDelta++
                     integrity = (integrity - target.type.damage).coerceAtLeast(0)
                     shake = 1.0f
+                    soundEngine.playExplosion(isHit = true)
                     trains = trains.map { t ->
                         if (t.id in hitTrainIds) {
                             t.copy(
@@ -1011,6 +1248,7 @@ class GameEngineViewModel(
                     hitsDelta++
                     integrity = (integrity - netDmg).coerceAtLeast(0)
                     shake = 0.85f
+                    soundEngine.playExplosion(isHit = true)
                     damagedCityIdsThisTick.add(hitInfra.cityId)
                     updatedInfra = updatedInfra.map { inf ->
                         if (inf.id == hitInfra.id) {
@@ -1058,10 +1296,11 @@ class GameEngineViewModel(
                     if (wasSavedByStop && aimedTrain != null) {
                         savedDelta++
                         savedPassengersDelta += aimedTrain.passengerCount
-                        val pts = (target.type.rewardSave * difficulty.scoreMultiplier).toInt()
+                        val pts = (target.type.rewardSave * difficulty.scoreMultiplier * comboBonusMultiplier(state.comboStreak + savedDelta)).toInt()
                         val cReward = target.type.coinReward + 8
                         actionScore += pts
                         earnedCoins += cReward
+                        soundEngine.playCoin()
                         newImpacts.add(
                             ImpactEvent(
                                 id = nextEntityId++,
@@ -1093,6 +1332,7 @@ class GameEngineViewModel(
                     hitsDelta++
                     integrity = (integrity - cityNetDmg).coerceAtLeast(0)
                     shake = 0.65f
+                    soundEngine.playExplosion(isHit = true)
                     val cityName = hitCity?.settlement?.name ?: "Місто"
                     alertBanner = "ПРИЛІТ ПО МІСТУ $cityName (-$cityNetDmg%)"
                     alertBannerTimerSec = 2.8f
@@ -1126,6 +1366,11 @@ class GameEngineViewModel(
                     cities = state.cities,
                     infra = updatedInfra,
                 )
+                val nextTrail = if (target.trail.isEmpty() || hypot(stepX - target.trail.last().x, stepY - target.trail.last().y) >= 0.015f) {
+                    (target.trail + Offset(stepX, stepY)).takeLast(8)
+                } else {
+                    target.trail
+                }
                 remainingTargets.add(
                     target.copy(
                         x = stepX,
@@ -1133,6 +1378,7 @@ class GameEngineViewModel(
                         hp = updatedHp,
                         distanceKm = distKm,
                         jammedSlowFactor = slowFactor,
+                        trail = nextTrail,
                     )
                 )
             }
@@ -1243,14 +1489,24 @@ class GameEngineViewModel(
             else -> AlertLevel.CALM
         }
 
+        var nextRadioLog = state.radioLog
         if (nextAlertLevel == AlertLevel.RED_MISSILE && state.alertLevel != AlertLevel.RED_MISSILE) {
             alertBanner = "ЧЕРВОНА ТРИВОГА! Ракета увійшла в радіус 70 км"
             alertBannerTimerSec = 3.0f
+            soundEngine.playAlert(isRed = true)
+            nextRadioLog = appendRadioLog(nextRadioLog, nextGameTimeMinutes, "ЧЕРВОНА ТРИВОГА: ракета в межах 70 км!", isUrgent = true)
         } else if (nextAlertLevel == AlertLevel.YELLOW_DRONE &&
             (state.alertLevel == AlertLevel.CALM || state.alertLevel == AlertLevel.EARLY_WARNING)
         ) {
             alertBanner = "ЖОВТА ТРИВОГА! БПЛА увійшов у радіус 70 км"
             alertBannerTimerSec = 2.6f
+            soundEngine.playAlert(isRed = false)
+            nextRadioLog = appendRadioLog(nextRadioLog, nextGameTimeMinutes, "Жовта тривога: БПЛА увійшов в периметр 70 км", isUrgent = false)
+        }
+        if (hitsDelta > 0 && alertBanner != null) {
+            nextRadioLog = appendRadioLog(nextRadioLog, nextGameTimeMinutes, alertBanner, isUrgent = true)
+        } else if (neutralizedDelta > 0) {
+            nextRadioLog = appendRadioLog(nextRadioLog, nextGameTimeMinutes, "ППО збило ціль! Серія: ${state.comboStreak + neutralizedDelta}x", isUrgent = false)
         }
 
         // 8. Update city life & traffic dots
@@ -1359,6 +1615,20 @@ class GameEngineViewModel(
             if (nextAge >= beam.maxAgeSec) null else beam.copy(ageSec = nextAge)
         }
 
+        // 10. Step volunteer supply drops & manual fire cooldown
+        var updatedDrops = state.supplyDrops.mapNotNull { d ->
+            val rem = d.remainingSec - dt
+            if (rem <= 0f) null else d.copy(remainingSec = rem)
+        }
+        supplyDropTimerSec -= dt
+        if (supplyDropTimerSec <= 0f && updatedDrops.size < 2 && state.cities.isNotEmpty()) {
+            updatedDrops = updatedDrops + createSupplyDrop(state.cities)
+            supplyDropTimerSec = 17f + Random.nextFloat() * 8f
+        }
+        val nextManualCd = (state.manualFireCooldownSec - dt).coerceAtLeast(0f)
+        val nextCombo = if (hitsDelta > 0) 0 else state.comboStreak + neutralizedDelta + savedDelta
+        val nextMaxCombo = maxOf(state.maxComboStreak, nextCombo)
+
         if (isSandbox && state.sandboxGodMode) {
             integrity = 100
         }
@@ -1389,6 +1659,9 @@ class GameEngineViewModel(
             hitsTaken = totalHits,
             elapsedSeconds = totalElapsedSec,
             isGameOver = gameOver,
+            comboStreak = nextCombo,
+            maxComboStreak = nextMaxCombo,
+            manualFireCooldownSec = nextManualCd,
             trains = trains,
             autoRepairTrains = updatedRepairTrains,
             cities = updatedCities,
@@ -1397,8 +1670,10 @@ class GameEngineViewModel(
             placedPvo = updatedPvo,
             targets = remainingTargets,
             deployedUnits = activeUnits,
+            supplyDrops = updatedDrops,
             impacts = agedImpacts,
             beams = agedBeams,
+            radioLog = nextRadioLog,
             unitCooldowns = nextCooldowns,
             alertBanner = alertBanner,
             waveBanner = waveBanner,
@@ -1483,7 +1758,7 @@ class GameEngineViewModel(
             else -> Offset(Random.nextFloat().coerceIn(0.28f, 1.08f), 1.15f)
         }
 
-        val speedScale = difficulty.targetSpeedMultiplier * (1f + (wave - 1) * 0.05f)
+        val speedScale = difficulty.targetSpeedMultiplier * (1f + (wave - 1) * 0.035f)
         val speed = targetType.baseSpeed * speedScale
 
         // Enforce strictly 1-3 rail strikes per wave; majority of targets fly toward cities & city infrastructure
@@ -1509,7 +1784,7 @@ class GameEngineViewModel(
                     val ahead = (chosenTrain.progress + chosenTrain.direction * 0.11f).coerceIn(0.06f, 0.94f)
                     corridor.positionAt(ahead)
                 } else {
-                    val leadProgress = (chosenTrain.progress + chosenTrain.direction * chosenTrain.maxCruiseSpeed * (2.2f + Random.nextFloat() * 0.8f))
+                    val leadProgress = (chosenTrain.progress + chosenTrain.direction * chosenTrain.maxCruiseSpeed * (3.2f + Random.nextFloat() * 1.1f))
                         .coerceIn(0.05f, 0.95f)
                     corridor.positionAt(leadProgress)
                 }
@@ -1796,6 +2071,54 @@ class GameEngineViewModel(
         if (lenSq < 1e-6f) return hypot(px - ax, py - ay)
         val t = (((px - ax) * dx + (py - ay) * dy) / lenSq).coerceIn(0f, 1f)
         return hypot(px - (ax + t * dx), py - (ay + t * dy))
+    }
+
+    private fun comboBonusMultiplier(combo: Int): Float =
+        (1f + (combo / 3) * 0.25f).coerceAtMost(2.5f)
+
+    private fun createSupplyDrop(cities: List<CityLifeState>): SupplyDrop {
+        val anchor = cities.randomOrNull()
+        val x = ((anchor?.settlement?.x ?: 0.5f) + (Random.nextFloat() - 0.5f) * 0.14f).coerceIn(0.12f, 0.88f)
+        val y = ((anchor?.settlement?.y ?: 0.46f) + (Random.nextFloat() - 0.5f) * 0.14f).coerceIn(0.14f, 0.84f)
+        val isRepairDrop = Random.nextFloat() < 0.36f
+        return if (isRepairDrop) {
+            SupplyDrop(
+                id = nextEntityId++,
+                x = x,
+                y = y,
+                coinsReward = 22,
+                integrityReward = 12,
+                remainingSec = 14f,
+                maxSec = 14f,
+                label = "📦 +22🪙 +12% Мережа",
+            )
+        } else {
+            SupplyDrop(
+                id = nextEntityId++,
+                x = x,
+                y = y,
+                coinsReward = 45,
+                integrityReward = 3,
+                remainingSec = 14f,
+                maxSec = 14f,
+                label = "📦 +45🪙 Волонтери",
+            )
+        }
+    }
+
+    private fun appendRadioLog(
+        current: List<RadioLogEntry>,
+        gameTimeMinutes: Float,
+        message: String,
+        isUrgent: Boolean,
+    ): List<RadioLogEntry> {
+        val entry = RadioLogEntry(
+            id = nextEntityId++,
+            timeStr = formatGameClock(gameTimeMinutes),
+            message = message,
+            isUrgent = isUrgent,
+        )
+        return (listOf(entry) + current).take(4)
     }
 
     override fun onCleared() {

@@ -172,6 +172,29 @@ fun GuideDialog(onDismiss: () -> Unit) {
                 HorizontalDivider(color = UzOutline)
 
                 Text(
+                    text = "НОВІ ТАКТИЧНІ ФІШКИ",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = UzGoldAmber,
+                )
+                GuideItemRow(
+                    dotColor = UzSafeGreen,
+                    title = "Ручний вогонь МВГ по цілях",
+                    desc = "Тицьніть прямо по летючому дрону чи ракеті на радарі, щоб відкрити вогонь перехоплення!",
+                )
+                GuideItemRow(
+                    dotColor = UzRadarCyan,
+                    title = "Апгрейд ППО та Волонтерські дропи 📦",
+                    desc = "Натисніть на поставлене ППО для апгрейду до LVL 3 або продажу. Ловіть зелені ящики 📦 на мапі для бонусних монет і ремонту мережі.",
+                )
+                GuideItemRow(
+                    dotColor = UzGoldAmber,
+                    title = "Комбо-серія 🔥 та Режими радара",
+                    desc = "Збиття без пропусків набивають комбо-множник очок. Згори перемикайте Тепловізор/Штабний/Нічний режим та звук.",
+                )
+
+                HorizontalDivider(color = UzOutline)
+
+                Text(
                     text = "РЕЖИМ «ПІСОЧНИЦЯ»",
                     style = MaterialTheme.typography.labelLarge,
                     color = UzRadarCyan,
@@ -179,7 +202,7 @@ fun GuideDialog(onDismiss: () -> Unit) {
                 GuideItemRow(
                     dotColor = UzRadarCyan,
                     title = "Вільне тестування ППО та поїздів",
-                    desc = "Усі 15 поїздів, безліміт монет на ППО та миттєва спецтехніка. Обирайте +БПЛА, +Реакт. чи +Ракета і натискайте на мапу для запуску цілей, вмикайте автохвилі, щит 100% або прискорення часу x1/x2/x4.",
+                    desc = "Усі 15 поїздів, безліміт монет на ППО та миттєва спецтехніка. Обирайте +БПЛА, +Реакт. чи +Ракета і натискайте на мапу для запуску цілей, вмикайте автохвилі, щит 100%, +Залп або x1/x2/x4.",
                 )
             }
         },

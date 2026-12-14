@@ -20,14 +20,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -49,20 +56,24 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.game.AerialTarget
 import com.example.game.AlertLevel
 import com.example.game.AutoRepairTrain
 import com.example.game.CityLifeState
 import com.example.game.DeployedUnit
+import com.example.game.DifficultyLevel
 import com.example.game.GameUiState
 import com.example.game.ImpactEvent
 import com.example.game.InfraKind
 import com.example.game.InfrastructureObject
 import com.example.game.PlacedPvo
 import com.example.game.PvoDefenseType
+import com.example.game.RadarTheme
 import com.example.game.RepairTrainPhase
 import com.example.game.SpecialUnitType
+import com.example.game.SupplyDrop
 import com.example.game.TargetAimKind
 import com.example.game.TargetType
 import com.example.game.TrainCategory
@@ -81,6 +92,7 @@ import com.example.ui.theme.UzNightBg
 import com.example.ui.theme.UzOutline
 import com.example.ui.theme.UzRadarCyan
 import com.example.ui.theme.UzSafeGreen
+import com.example.ui.theme.UzSafeGreenContainer
 import com.example.ui.theme.UzSurface
 import com.example.ui.theme.UzSurfaceLow
 import com.example.ui.theme.UzTextPrimary
@@ -100,6 +112,9 @@ fun RadarMapCanvas(
     onPanCamera: (Float, Float) -> Unit,
     onResetCamera: () -> Unit,
     onDismissCity: () -> Unit,
+    onUpgradePvo: () -> Unit,
+    onSellPvo: () -> Unit,
+    onDismissPvo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "radar")
@@ -181,6 +196,15 @@ fun RadarMapCanvas(
     val selectedCity = remember(state.selectedCityId, state.cities) {
         state.cities.firstOrNull { it.settlement.id == state.selectedCityId }
     }
+    val selectedPvo = remember(state.selectedPvoId, state.placedPvo) {
+        state.placedPvo.firstOrNull { it.id == state.selectedPvoId }
+    }
+
+    val (bgCenterColor, bgEdgeColor, gridAccent) = when (state.radarTheme) {
+        RadarTheme.NIGHT_RADAR -> Triple(Color(0xFF0E213B), UzNightBg, UzRadarCyan)
+        RadarTheme.FLIR_THERMAL -> Triple(Color(0xFF0B2A1E), Color(0xFF030F0A), Color(0xFF34D399))
+        RadarTheme.COMMAND_BLUE -> Triple(Color(0xFF16325C), Color(0xFF09152B), UzAzureLight)
+    }
 
     Box(
         modifier = modifier
@@ -227,10 +251,10 @@ fun RadarMapCanvas(
                 return Offset(sx, sy)
             }
 
-            // 1. Night radar background
+            // 1. Radar background
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF0E213B), UzNightBg),
+                    colors = listOf(bgCenterColor, bgEdgeColor),
                     center = Offset(w * 0.5f, h * 0.46f),
                     radius = maxOf(w, h) * 0.80f,
                 )
@@ -243,10 +267,10 @@ fun RadarMapCanvas(
                 val vx = toPx(n, 0f).x
                 val hy = toPx(0f, n).y
                 if (vx in 0f..w) {
-                    drawLine(UzRadarCyan.copy(alpha = 0.06f), Offset(vx, 0f), Offset(vx, h), 1f)
+                    drawLine(gridAccent.copy(alpha = 0.07f), Offset(vx, 0f), Offset(vx, h), 1f)
                 }
                 if (hy in 0f..h) {
-                    drawLine(UzRadarCyan.copy(alpha = 0.06f), Offset(0f, hy), Offset(w, hy), 1f)
+                    drawLine(gridAccent.copy(alpha = 0.07f), Offset(0f, hy), Offset(w, hy), 1f)
                 }
             }
 
@@ -257,7 +281,7 @@ fun RadarMapCanvas(
             val early100R = baseR * 1.15f
 
             drawCircle(
-                color = UzRadarCyan.copy(alpha = 0.16f),
+                color = gridAccent.copy(alpha = 0.18f),
                 radius = early100R,
                 center = radarCenter,
                 style = Stroke(width = 1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)),
@@ -273,9 +297,10 @@ fun RadarMapCanvas(
                 center = radarCenter,
                 style = Stroke(width = 1.8f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)),
             )
+            rangeLabelPaint.color = gridAccent.copy(alpha = 0.7f).toArgb()
             drawContext.canvas.nativeCanvas.drawText(
-                "+100 КМ РАННІЙ РАДАР",
-                (radarCenter.x - early100R * 0.45f).coerceIn(14f, w - 180f),
+                "+100 КМ РАННІЙ РАДАР • ${state.radarTheme.title.uppercase()}",
+                (radarCenter.x - early100R * 0.50f).coerceIn(14f, w - 240f),
                 (radarCenter.y - early100R + 22f).coerceIn(24f, h - 20f),
                 rangeLabelPaint,
             )
@@ -285,8 +310,8 @@ fun RadarMapCanvas(
                     brush = Brush.sweepGradient(
                         0.0f to Color.Transparent,
                         0.82f to Color.Transparent,
-                        0.96f to UzRadarCyan.copy(alpha = 0.09f),
-                        1.0f to UzRadarCyan.copy(alpha = 0.25f),
+                        0.96f to gridAccent.copy(alpha = 0.09f),
+                        1.0f to gridAccent.copy(alpha = 0.25f),
                         center = radarCenter,
                     ),
                     startAngle = 0f,
@@ -412,12 +437,13 @@ fun RadarMapCanvas(
                 )
             }
 
-            // 8. Permanent Placed PVO (bought with coins)
+            // 8. Permanent Placed PVO (with upgrade level radius & pips)
             state.placedPvo.forEach { pvo ->
                 drawPlacedPvo(
                     pvo = pvo,
                     center = toPx(pvo.x, pvo.y),
-                    radiusPx = pvo.type.radius * min(w, h) * viewScale,
+                    radiusPx = pvo.effectiveRadius * min(w, h) * viewScale,
+                    isSelected = pvo.id == state.selectedPvoId,
                     pulsePhase = pulsePhase,
                     sweepDeg = radarSweepDeg,
                 )
@@ -430,6 +456,16 @@ fun RadarMapCanvas(
                     center = toPx(unit.x, unit.y),
                     radiusPx = unit.radius * min(w, h) * viewScale,
                     pulsePhase = pulsePhase,
+                )
+            }
+
+            // 9b. Volunteer Supply Drops (tap to collect coins & repair!)
+            state.supplyDrops.forEach { drop ->
+                drawSupplyDrop(
+                    drop = drop,
+                    center = toPx(drop.x, drop.y),
+                    pulsePhase = pulsePhase,
+                    labelPaint = rangeLabelPaint,
                 )
             }
 
@@ -468,12 +504,13 @@ fun RadarMapCanvas(
                 )
             }
 
-            // 13. Aerial Targets (+100km early radar visibility!)
+            // 13. Aerial Targets (+100km early radar visibility + contrails!)
             state.targets.forEach { target ->
                 drawAerialTarget(
                     target = target,
                     pos = toPx(target.x, target.y),
                     aimPos = toPx(target.targetX, target.targetY),
+                    trailPts = target.trail.map { toPx(it.x, it.y) },
                     blastRadiusPx = target.type.blastRadius * min(w, h) * viewScale,
                     pulsePhase = pulsePhase,
                     rangePaint = villagePaint,
@@ -528,6 +565,18 @@ fun RadarMapCanvas(
                     color = UzGoldAmber,
                 )
             }
+        } else if (selectedPvo != null) {
+            PvoUpgradeInfoPill(
+                pvo = selectedPvo,
+                canAffordUpgrade = state.difficulty == DifficultyLevel.SANDBOX || state.coins >= selectedPvo.upgradeCost,
+                isSandbox = state.difficulty == DifficultyLevel.SANDBOX,
+                onUpgrade = onUpgradePvo,
+                onSell = onSellPvo,
+                onDismiss = onDismissPvo,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp),
+            )
         } else if (selectedCity != null) {
             CityLifeInfoPill(
                 city = selectedCity,
@@ -537,23 +586,108 @@ fun RadarMapCanvas(
                     .align(Alignment.BottomStart)
                     .padding(10.dp),
             )
-        } else if (state.difficulty.mapScale > 1.01f) {
+        } else if (state.targets.isNotEmpty() || state.difficulty.mapScale > 1.01f) {
+            val fireHint = when {
+                state.targets.isNotEmpty() && state.manualFireCooldownSec <= 0.05f -> "🎯 ТИЦЬНІТЬ ПО ЦІЛІ: ВОГОНЬ МВГ"
+                state.targets.isNotEmpty() -> "🎯 ПЕРЕЗАРЯДКА..."
+                else -> "Тягніть мапу • ${state.difficulty.mapScale}x"
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(50))
                     .background(UzNightBg.copy(alpha = 0.78f))
-                    .border(1.dp, UzOutline, RoundedCornerShape(50))
+                    .border(1.dp, if (state.targets.isNotEmpty() && state.manualFireCooldownSec <= 0.05f) UzSafeGreen else UzOutline, RoundedCornerShape(50))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "Тягніть мапу • ${state.difficulty.mapScale}x",
+                    text = fireHint,
                     style = MaterialTheme.typography.labelSmall,
-                    color = UzTextSecondary,
+                    color = if (state.targets.isNotEmpty() && state.manualFireCooldownSec <= 0.05f) UzSafeGreen else UzTextSecondary,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PvoUpgradeInfoPill(
+    pvo: PlacedPvo,
+    canAffordUpgrade: Boolean,
+    isSandbox: Boolean,
+    onUpgrade: () -> Unit,
+    onSell: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SurfacePillContainer(modifier = modifier, borderColor = UzRadarCyan) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "${pvo.type.shortName} • LVL ${pvo.level} • Збито: ${pvo.kills}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = UzGoldAmber,
+                )
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Закрити",
+                    tint = UzTextSecondary,
+                    modifier = Modifier.clickable { onDismiss() },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (pvo.level < 3) {
+                    Button(
+                        onClick = onUpgrade,
+                        enabled = canAffordUpgrade,
+                        colors = ButtonDefaults.buttonColors(containerColor = UzSafeGreenContainer, contentColor = UzSafeGreen),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("pvo_upgrade_button"),
+                    ) {
+                        Icon(Icons.Filled.ArrowUpward, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = if (isSandbox) " LVL ${pvo.level + 1} (0🪙)" else " LVL ${pvo.level + 1} (${pvo.upgradeCost}🪙)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = onSell,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("pvo_sell_button"),
+                ) {
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = UzAlertRed, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = if (isSandbox) " ЗНЯТИ" else " +${pvo.sellRefund}🪙",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = UzAlertRed,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SurfacePillContainer(
+    modifier: Modifier = Modifier,
+    borderColor: Color,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(UzSurface.copy(alpha = 0.94f))
+            .border(1.dp, borderColor.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        content()
     }
 }
 
@@ -640,6 +774,7 @@ private fun DrawScope.drawPlacedPvo(
     pvo: PlacedPvo,
     center: Offset,
     radiusPx: Float,
+    isSelected: Boolean,
     pulsePhase: Float,
     sweepDeg: Float,
 ) {
@@ -648,15 +783,15 @@ private fun DrawScope.drawPlacedPvo(
         PvoDefenseType.POKROVA_EW -> UzRadarCyan
         PvoDefenseType.IRIS_SAM -> UzSafeGreen
     }
-    drawCircle(color = color.copy(alpha = 0.08f), radius = radiusPx, center = center)
+    drawCircle(color = color.copy(alpha = if (isSelected) 0.14f else 0.08f), radius = radiusPx, center = center)
     drawCircle(
-        color = color.copy(alpha = 0.50f),
+        color = color.copy(alpha = if (isSelected) 0.85f else 0.50f),
         radius = radiusPx,
         center = center,
-        style = Stroke(width = 1.8f),
+        style = Stroke(width = if (isSelected) 2.4f else 1.8f),
     )
     // Permanent radar turret diamond
-    val s = 9f
+    val s = 9f + (pvo.level - 1) * 1.5f
     val path = Path().apply {
         moveTo(center.x, center.y - s)
         lineTo(center.x + s, center.y)
@@ -669,9 +804,52 @@ private fun DrawScope.drawPlacedPvo(
     rotate(degrees = sweepDeg, pivot = center) {
         drawLine(color, center, Offset(center.x + 11f, center.y), strokeWidth = 2.2f)
     }
+    // Level pips above turret
+    val pipCount = pvo.level.coerceIn(1, 3)
+    val startX = center.x - ((pipCount - 1) * 6f) / 2f
+    for (i in 0 until pipCount) {
+        drawCircle(
+            color = UzGoldAmber,
+            radius = 2.3f,
+            center = Offset(startX + i * 6f, center.y - s - 5f),
+        )
+    }
     if (pulsePhase > 0.7f) {
         drawCircle(color = color.copy(alpha = 0.35f), radius = 14f, center = center, style = Stroke(1.2f))
     }
+}
+
+private fun DrawScope.drawSupplyDrop(
+    drop: SupplyDrop,
+    center: Offset,
+    pulsePhase: Float,
+    labelPaint: Paint,
+) {
+    val frac = (drop.remainingSec / drop.maxSec).coerceIn(0f, 1f)
+    drawCircle(
+        color = UzSafeGreen.copy(alpha = 0.22f + pulsePhase * 0.12f),
+        radius = 18f + pulsePhase * 6f,
+        center = center,
+    )
+    drawArc(
+        color = UzGoldAmber,
+        startAngle = -90f,
+        sweepAngle = 360f * frac,
+        useCenter = false,
+        topLeft = Offset(center.x - 16f, center.y - 16f),
+        size = Size(32f, 32f),
+        style = Stroke(width = 2.5f, cap = StrokeCap.Round),
+    )
+    drawRoundRect(
+        color = UzGoldAmber,
+        topLeft = Offset(center.x - 8f, center.y - 7f),
+        size = Size(16f, 14f),
+        cornerRadius = CornerRadius(3f, 3f),
+    )
+    drawLine(UzNightBg, Offset(center.x - 8f, center.y), Offset(center.x + 8f, center.y), strokeWidth = 2f)
+    drawLine(UzNightBg, Offset(center.x, center.y - 7f), Offset(center.x, center.y + 7f), strokeWidth = 2f)
+    labelPaint.color = UzSafeGreen.toArgb()
+    drawContext.canvas.nativeCanvas.drawText("📦", center.x, center.y - 20f, labelPaint)
 }
 
 private fun DrawScope.drawAutoRepairTrain(
@@ -870,6 +1048,7 @@ private fun DrawScope.drawAerialTarget(
     target: AerialTarget,
     pos: Offset,
     aimPos: Offset,
+    trailPts: List<Offset>,
     blastRadiusPx: Float,
     pulsePhase: Float,
     rangePaint: Paint,
@@ -878,6 +1057,20 @@ private fun DrawScope.drawAerialTarget(
         TargetType.SHAHED_UAV -> UzDroneOrange
         TargetType.JET_UAV -> UzJetMagenta
         TargetType.MISSILE -> UzAlertRed
+    }
+
+    // Fading tactical contrail
+    if (trailPts.size >= 2) {
+        for (i in 0 until trailPts.size - 1) {
+            val alpha = ((i + 1).toFloat() / trailPts.size) * 0.45f
+            drawLine(
+                color = color.copy(alpha = alpha),
+                start = trailPts[i],
+                end = trailPts[i + 1],
+                strokeWidth = 2.2f,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 
     val isDangerous = target.aimKind != TargetAimKind.TRANSIT

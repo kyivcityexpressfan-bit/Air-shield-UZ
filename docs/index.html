@@ -164,7 +164,12 @@
     .city-pill {
       position: absolute; left: 10px; bottom: 10px; background: rgba(17,31,54,0.94);
       border: 1px solid var(--gold); border-radius: 10px; padding: 8px 10px; font-size: 11px;
-      display: none; gap: 8px; align-items: center;
+      display: none; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 92%;
+    }
+    .radio-bar {
+      background: var(--surface-low); border: 1px solid rgba(34,211,238,0.28); border-radius: 10px;
+      padding: 6px 10px; font-family: monospace; font-size: 11px; color: var(--cyan);
+      display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
   </style>
 </head>
@@ -178,18 +183,25 @@
           <div style="font-size:11px;color:var(--muted);" id="diffSub">Радар +100 км • Жовта/Червона тривога 70 км</div>
         </div>
       </div>
-      <div class="score" id="scoreEl">0 • 120 🪙</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="score" id="scoreEl">0 • 120 🪙</div>
+        <span class="badge yellow" id="comboEl" style="display:none;">🔥 x2</span>
+      </div>
       <div class="integrity-wrap">
         <span id="intText">МЕРЕЖА 100%</span>
         <div class="bar"><div id="intBar" style="width:100%;"></div></div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         <span class="badge cyan" id="clockEl">🕒 08:00</span>
+        <button id="themeBtn" title="Тема радару" style="background:#16243d;color:var(--cyan);border:1px solid var(--border);font-size:11px;padding:7px 9px;">👁 НІЧ</button>
+        <button id="muteBtn" title="Звук" style="background:#16243d;color:var(--gold);border:1px solid var(--border);font-size:12px;padding:7px 9px;">🔊</button>
         <button id="schedBtn" style="background:#0d3342;color:var(--cyan);border:1px solid var(--cyan);">РОЗКЛАД</button>
         <button id="pauseBtn">ПАУЗА</button>
         <button id="restartBtn" style="background:#1e3a5f;">МАПА</button>
       </div>
     </div>
+
+    <div class="radio-bar" id="radioBar">📻 <span id="radioText">Диспетчерський канал активний. Тапніть по цілі для вогню МВГ!</span></div>
 
     <div class="main-grid">
       <div class="radar-wrap">
@@ -209,6 +221,8 @@
           <button class="sb-btn" id="sbUav" onclick="armSandboxTarget('UAV')">+БПЛА</button>
           <button class="sb-btn" id="sbJet" onclick="armSandboxTarget('JET')">+Реакт.</button>
           <button class="sb-btn" id="sbMsl" onclick="armSandboxTarget('MISSILE')">+Ракета</button>
+          <button class="sb-btn" onclick="triggerSandboxWave()">+Залп</button>
+          <button class="sb-btn" onclick="spawnSupplyDropNow()">+Дроп 📦</button>
           <button class="sb-btn" id="sbWaves" onclick="toggleSandboxWaves()">Хвилі: ВИМК</button>
           <button class="sb-btn active" id="sbGod" onclick="toggleSandboxGod()">Щит 100%</button>
           <button class="sb-btn" id="sbSpeed" onclick="cycleSandboxSpeed()">x1</button>
@@ -365,13 +379,49 @@
       { id:'REP', name:'Ремпотяг+', desc:'Ремонт +14%', cd:11, dur:3.5, r:0.21, color:'#10b981' }
     ];
     const targetDefs = {
-      UAV: { label:'БПЛА', speed:0.052, hp:1.0, r:0.058, dmg:14, color:'#fb923c', pts:140, coins:18 },
-      JET: { label:'Реактивний БПЛА', speed:0.090, hp:1.5, r:0.065, dmg:20, color:'#f43f5e', pts:210, coins:26 },
-      MISSILE: { label:'Ракета', speed:0.135, hp:2.4, r:0.075, dmg:28, color:'#ef4444', pts:310, coins:40 }
+      UAV: { label:'БПЛА', speed:0.032, hp:1.0, r:0.058, dmg:14, pts:140, coins:18, color:'#fb923c' },
+      JET: { label:'Реактивний БПЛА', speed:0.056, hp:1.5, r:0.065, dmg:20, pts:210, coins:26, color:'#f43f5e' },
+      MISSILE: { label:'Ракета', speed:0.084, hp:2.4, r:0.075, dmg:28, pts:310, coins:40, color:'#ef4444' }
+    };
+    const RADAR_THEMES = [
+      { id:'NIGHT', label:'👁 НІЧ', bg:'#0c1628', grid:'rgba(34,211,238,0.06)', borderFill:'rgba(59,130,246,0.06)', borderStroke:'rgba(34,211,238,0.25)', sweep:'rgba(34,211,238,0.12)' },
+      { id:'FLIR', label:'👁 ТЕПЛО', bg:'#071911', grid:'rgba(16,185,129,0.08)', borderFill:'rgba(16,185,129,0.07)', borderStroke:'rgba(16,185,129,0.34)', sweep:'rgba(16,185,129,0.15)' },
+      { id:'CMD', label:'👁 ШТАБ', bg:'#0b1a36', grid:'rgba(96,165,250,0.09)', borderFill:'rgba(96,165,250,0.08)', borderStroke:'rgba(96,165,250,0.36)', sweep:'rgba(250,204,21,0.12)' }
+    ];
+
+    let audioCtx = null;
+    function playTone(freq1, freq2, dur, type='sine', vol=0.08) {
+      if (state.muted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq1, audioCtx.currentTime);
+        o.frequency.exponentialRampToValueAtTime(Math.max(40, freq2), audioCtx.currentTime + dur);
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+    const sfx = {
+      shot: m => playTone(m ? 680 : 940, m ? 240 : 320, 0.11, 'triangle', 0.08),
+      boom: hit => playTone(hit ? 140 : 280, hit ? 45 : 70, hit ? 0.24 : 0.16, 'sawtooth', hit ? 0.11 : 0.07),
+      alert: red => playTone(red ? 880 : 620, red ? 640 : 520, 0.18, 'square', 0.05),
+      cmd: go => playTone(go ? 520 : 660, go ? 760 : 410, 0.09, 'sine', 0.06),
+      coin: () => { playTone(880, 1180, 0.09, 'sine', 0.07); setTimeout(() => playTone(1320, 1560, 0.1, 'sine', 0.06), 70); }
     };
 
-    let state = { paused:true, over:false, trains:[], targets:[], units:[], pvo:[], repairTrains:[], cities:[], dots:[], infra:[], impacts:[], beams:[], cooldowns:{EW:0,AA:0,ARM:0,REP:0}, diffKey:'EASY', camX:0.5, camY:0.46, coins:120, alertLevel:'CALM' };
+    let state = { paused:true, over:false, trains:[], targets:[], units:[], pvo:[], drops:[], repairTrains:[], cities:[], dots:[], infra:[], impacts:[], beams:[], cooldowns:{EW:0,AA:0,ARM:0,REP:0}, diffKey:'EASY', camX:0.5, camY:0.46, coins:120, alertLevel:'CALM', themeIdx:0, muted:false, combo:0, maxCombo:0, manualCd:0, dropTimer:18, sweepAng:0, radioMsg:'Тапніть по цілі в небі для ручного перехоплення МВГ!', radioUrgent:false };
     let dragging = false, dragMoved = false, lastMouse = { x:0, y:0 };
+
+    function pushRadio(msg, urgent=false) {
+      state.radioMsg = `${fmtClock(state.gameTimeMin || 480)} • ${msg}`;
+      state.radioUrgent = urgent;
+    }
+
+    function comboMult(c) { return 1 + Math.min(4, Math.max(0, c - 1)) * 0.25; }
 
     function posOn(pts, t) {
       const s = pts.length - 1;
@@ -409,14 +459,17 @@
       cities.filter(c => !c.v).forEach((c, idx) => {
         for (let i=0;i<3;i++) dots.push({ cid:c.id, ang:i*2.1+idx, spd:(1.1+i*0.3)*(i%2?-1:1), r:0.015+(i%2)*0.008, tram:i===0 });
       });
+      const keepTheme = state.themeIdx || 0, keepMuted = !!state.muted;
       state = {
         diffKey:key, diffRank:rank, diff:d, isSandbox,
         wave:1, phase:'ALERT', alertLevel:'CALM', breakTimer:0, remSpawns:isSandbox ? 0 : d.baseSpawns,
         railBudget: Math.min(d.baseSpawns, 1 + Math.floor(Math.random()*2)),
         gameTimeMin: 480,
         spawnTimer:1.4, score:0, coins:isSandbox ? 99999 : 120, coinAcc:0, integrity:100, saved:0, paxSaved:0, hits:0,
-        paused:false, over:false, armed:null, armedPvo:null, armedSandbox:null,
+        paused:false, over:false, armed:null, armedPvo:null, armedSandbox:null, selectedPvoId:null,
         sbWaves:false, sbGod:true, sbSpeed:1,
+        themeIdx:keepTheme, muted:keepMuted, combo:0, maxCombo:0, manualCd:0, dropTimer:18, sweepAng:0,
+        radioMsg:'08:00 • Зміна почалася! Тапніть по цілі в небі для вогню МВГ.', radioUrgent:false,
         camX:0.5, camY:0.46,
         cooldowns:{ EW:0, AA:0, ARM:0, REP:0 },
         trains: corridors.filter(c => c.min <= rank).slice(0, d.maxTrains).map((c, idx) => {
@@ -434,7 +487,7 @@
         }),
         cities, dots,
         infra: infraDefs.filter(i => i.min <= rank).map(i => ({ ...i, hp:100, repT:0 })),
-        pvo:[], repairTrains:[], targets:[], units:[], impacts:[], beams:[]
+        pvo:[], drops:[], repairTrains:[], targets:[], units:[], impacts:[], beams:[]
       };
       document.getElementById('diffSub').textContent = `${d.title} • Мапа ${d.scale}x • ${state.trains.length} поїздів`;
       document.getElementById('centerCamBtn').style.display = d.scale > 1.01 ? 'block' : 'none';
@@ -444,16 +497,18 @@
       renderLeaderboard();
     };
 
-    function spawnTarget() {
+    function spawnTarget(forcedType=null) {
       const r = Math.random();
-      let type = 'UAV';
-      if (state.wave === 2) type = r < 0.55 ? 'UAV' : 'JET';
-      else if (state.wave >= 3) type = r < 0.36 ? 'UAV' : r < 0.72 ? 'JET' : 'MISSILE';
+      let type = forcedType || 'UAV';
+      if (!forcedType) {
+        if (state.wave === 2) type = r < 0.55 ? 'UAV' : 'JET';
+        else if (state.wave >= 3) type = r < 0.36 ? 'UAV' : r < 0.72 ? 'JET' : 'MISSILE';
+      }
       const def = targetDefs[type];
       const edge = Math.random();
       const sx = edge < 0.45 ? -0.04 + Math.random() * 1.08 : 1.15;
       const sy = edge < 0.45 ? -0.14 : -0.02 + Math.random() * 0.96;
-      const spd = def.speed * state.diff.spdMult * (1 + (state.wave - 1) * 0.05);
+      const spd = def.speed * state.diff.spdMult * (1 + (state.wave - 1) * 0.035);
 
       const strikeRail = state.railBudget > 0 && (state.remSpawns <= state.railBudget || Math.random() < 0.30);
       const majorCities = state.cities.filter(c => !c.v);
@@ -464,7 +519,7 @@
       if (aimKind === 'TRAIN') {
         const tr = state.trains[Math.floor(Math.random() * state.trains.length)];
         tid = tr.id;
-        const lead = Math.max(0.05, Math.min(0.95, tr.prog + tr.dir * tr.baseSpeed * 2.2));
+        const lead = Math.max(0.05, Math.min(0.95, tr.prog + tr.dir * tr.baseSpeed * 3.2));
         [tx, ty] = (tr.stop || tr.dwell > 0) ? posOn(tr.pts, Math.max(0.06, Math.min(0.94, tr.prog + tr.dir * 0.1))) : posOn(tr.pts, lead);
       } else if (aimKind === 'INFRA') {
         const inf = state.infra[Math.floor(Math.random() * state.infra.length)];
@@ -476,7 +531,7 @@
         tx = 0.14 + Math.random() * 0.72; ty = 0.16 + Math.random() * 0.68;
       }
       const dx = tx - sx, dy = ty - sy, dist = Math.hypot(dx, dy) || 0.1;
-      state.targets.push({ type, def, aimKind, x:sx, y:sy, vx:dx/dist*spd, vy:dy/dist*spd, tx, ty, tid, iid, cid, hp:def.hp, distKm:dist*KM_PER_UNIT });
+      state.targets.push({ id:Math.random(), type, def, aimKind, x:sx, y:sy, vx:dx/dist*spd, vy:dy/dist*spd, tx, ty, tid, iid, cid, hp:def.hp, distKm:dist*KM_PER_UNIT, trail:[] });
     }
 
     function dispatchRepair(train) {
@@ -490,7 +545,17 @@
       if (state.paused || state.over || !state.diff) return;
       const dt = state.isSandbox ? rawDt * (state.sbSpeed || 1) : rawDt;
       state.gameTimeMin = (state.gameTimeMin + dt) % 1440;
+      state.sweepAng = (state.sweepAng + dt * 1.15) % (Math.PI * 2);
+      state.manualCd = Math.max(0, state.manualCd - dt);
       for (const k in state.cooldowns) state.cooldowns[k] = Math.max(0, state.cooldowns[k] - dt);
+
+      // Periodic volunteer supply drops
+      state.dropTimer -= dt;
+      if (state.dropTimer <= 0 && state.drops.length < 2) {
+        spawnSupplyDropNow();
+        state.dropTimer = 17 + Math.random() * 10;
+      }
+      state.drops = state.drops.filter(dr => (dr.rem -= dt) > 0);
 
       const wSpd = 1 + (state.wave - 1) * 0.035;
       let movingCnt = 0;
@@ -546,12 +611,14 @@
             state.spawnTimer -= dt;
             if (state.spawnTimer <= 0) {
               spawnTarget(); state.remSpawns--;
-              state.spawnTimer = Math.max(1.0, (2.9 - state.diffRank * 0.4) - (state.wave - 1) * 0.18);
+              state.spawnTimer = Math.max(1.05, (3.1 - state.diffRank * 0.4) - (state.wave - 1) * 0.18);
             }
           } else if (state.targets.length === 0) {
             state.phase = 'BREAK'; state.breakTimer = 15.0;
             state.score += state.wave * 150; state.coins += 45 + state.wave * 15;
             state.integrity = Math.min(100, state.integrity + 8);
+            sfx.coin();
+            pushRadio(`Відбій хвилі ${state.wave}! +${45 + state.wave * 15}🪙 на ППО.`);
           }
         } else {
           state.breakTimer -= dt;
@@ -560,6 +627,8 @@
             state.remSpawns = state.diff.baseSpawns + (state.wave - 1) * 2;
             state.railBudget = Math.min(state.remSpawns, 1 + Math.floor(Math.random() * 3));
             state.spawnTimer = 1.2;
+            sfx.alert(state.wave >= 3);
+            pushRadio(`Хвиля ${state.wave}: фіксуємо нові повітряні цілі!`, true);
           }
         }
       }
@@ -571,10 +640,16 @@
       for (const tg of state.targets) {
         let slow = 1, drain = 0;
         for (const p of state.pvo) {
-          if (Math.hypot(p.x - tg.x, p.y - tg.y) <= p.def.r) {
+          const rad = p.def.r * (1 + ((p.lvl || 1) - 1) * 0.15);
+          const dpsMult = 1 + ((p.lvl || 1) - 1) * 0.42;
+          if (Math.hypot(p.x - tg.x, p.y - tg.y) <= rad) {
             if (p.def.slow < 1 && tg.type !== 'MISSILE') slow = Math.min(slow, p.def.slow);
-            const dps = tg.type === 'UAV' ? p.def.uav : tg.type === 'JET' ? p.def.jet : p.def.msl;
-            if (dps > 0) { drain += dps * dt; if (p.def.id !== 'EW_P' && Math.random() < 0.25) state.beams.push({ fx:p.x, fy:p.y, tx:tg.x, ty:tg.y, msl:p.def.id==='IRIS', age:0 }); }
+            const dps = (tg.type === 'UAV' ? p.def.uav : tg.type === 'JET' ? p.def.jet : p.def.msl) * dpsMult;
+            if (dps > 0) {
+              drain += dps * dt;
+              if (p.def.id !== 'EW_P' && Math.random() < 0.25) state.beams.push({ fx:p.x, fy:p.y, tx:tg.x, ty:tg.y, msl:p.def.id==='IRIS', age:0 });
+            }
+            p._lastAttacker = true;
           }
         }
         for (const u of state.units) {
@@ -587,30 +662,49 @@
         }
         tg.hp -= drain;
         if (tg.hp <= 0) {
-          state.score += tg.def.pts * state.diff.scoreMult; state.coins += tg.def.coins; state.saved++;
-          state.impacts.push({ x:tg.x, y:tg.y, r:tg.def.r, hit:false, label:`ЗБИТО! +${tg.def.coins}🪙`, age:0 });
+          state.combo++;
+          state.maxCombo = Math.max(state.maxCombo, state.combo);
+          const bonusC = state.combo >= 3 ? 4 : 0;
+          const totalC = tg.def.coins + bonusC;
+          state.score += tg.def.pts * state.diff.scoreMult * comboMult(state.combo);
+          if (!state.isSandbox) state.coins += totalC;
+          state.saved++;
+          sfx.boom(false);
+          state.impacts.push({ x:tg.x, y:tg.y, r:tg.def.r, hit:false, label:state.combo >= 2 ? `x${state.combo} ЗБИТО! +${totalC}🪙` : `ЗБИТО! +${totalC}🪙`, age:0 });
           continue;
         }
+        tg.trail = [...(tg.trail || []), [tg.x, tg.y]].slice(-9);
         tg.x += tg.vx * slow * dt; tg.y += tg.vy * slow * dt;
         if (Math.hypot(tg.tx - tg.x, tg.ty - tg.y) <= 0.018) {
           const hitTrains = state.trains.filter(t => Math.hypot(t.x - tg.tx, t.y - tg.ty) <= tg.def.r);
           const hitInf = state.infra.find(i => Math.hypot(i.x - tg.tx, i.y - tg.ty) <= tg.def.r * 1.1);
           if (hitTrains.length) {
-            state.hits++; state.integrity = Math.max(0, state.integrity - tg.def.dmg);
+            state.hits++; state.combo = 0; state.integrity = Math.max(0, state.integrity - tg.def.dmg);
             hitTrains.forEach(t => { t.damaged = 10; t.stop = true; t.speedFrac = 0; dispatchRepair(t); });
+            sfx.boom(true);
+            pushRadio(`Приліт по колії! Ремпотяг автоматично виїхав.`, true);
             state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 1.3, hit:true, label:'ПРИЛІТ! РЕМПОТЯГ', age:0 });
           } else if (hitInf) {
-            state.hits++; state.integrity = Math.max(0, state.integrity - Math.max(6, Math.floor(tg.def.dmg/2)));
+            state.hits++; state.combo = 0; state.integrity = Math.max(0, state.integrity - Math.max(6, Math.floor(tg.def.dmg/2)));
             hitInf.hp = Math.max(0, hitInf.hp - tg.def.dmg * 2); hitInf.repT = 12;
             const c = state.cities.find(x => x.id === hitInf.cityId); if (c) c.dmgT = 8.5;
+            sfx.boom(true);
+            pushRadio(`Удар по об'єкту ${hitInf.name}!`, true);
             state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 1.2, hit:true, label:`УДАР: ${hitInf.kind.toUpperCase()}`, age:0 });
           } else if (tg.aimKind === 'TRAIN') {
             const tr = state.trains.find(t => t.id === tg.tid);
-            if (tr && (tr.stop || tr.dwell > 0)) { state.saved++; state.paxSaved += tr.pax; state.coins += tg.def.coins + 8; state.score += tg.def.pts * state.diff.scoreMult; state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r, hit:false, label:`ВРЯТОВАНО! +${tg.def.coins+8}🪙`, age:0 }); }
-            else state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 0.8, hit:false, label:'МИМО', age:0 });
+            if (tr && (tr.stop || tr.dwell > 0)) {
+              state.combo++; state.maxCombo = Math.max(state.maxCombo, state.combo);
+              state.saved++; state.paxSaved += tr.pax;
+              if (!state.isSandbox) state.coins += tg.def.coins + 8;
+              state.score += tg.def.pts * state.diff.scoreMult * comboMult(state.combo);
+              sfx.coin();
+              state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r, hit:false, label:`ВРЯТОВАНО! +${tg.def.coins+8}🪙`, age:0 });
+            } else state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 0.8, hit:false, label:'МИМО', age:0 });
           } else if (tg.aimKind === 'CITY') {
             const ct = state.cities.find(c => c.id === tg.cid); if (ct) ct.dmgT = 9.0;
-            state.hits++; state.integrity = Math.max(0, state.integrity - Math.max(4, Math.floor(tg.def.dmg/3)));
+            state.hits++; state.combo = 0; state.integrity = Math.max(0, state.integrity - Math.max(4, Math.floor(tg.def.dmg/3)));
+            sfx.boom(true);
             state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 1.1, hit:true, label:`УДАР: ${ct ? ct.name : 'МІСТО'}`, age:0 });
           } else {
             state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 0.7, hit:false, label:'ПРОЛІТ', age:0 });
@@ -671,9 +765,12 @@
       state.repairTrains = nextRep;
 
       // 70 km Yellow/Red Alert
+      const prevAlert = state.alertLevel;
       const hasMsl70 = state.targets.some(t => t.type === 'MISSILE' && t.distKm <= 70);
       const hasUav70 = state.targets.some(t => t.type !== 'MISSILE' && t.distKm <= 70);
       state.alertLevel = hasMsl70 ? 'RED' : hasUav70 ? 'YELLOW' : state.targets.length ? 'EARLY' : 'CALM';
+      if (state.alertLevel === 'RED' && prevAlert !== 'RED') { sfx.alert(true); pushRadio('ЧЕРВОНА ТРИВОГА ≤70 км! Ракета в секторі!', true); }
+      else if (state.alertLevel === 'YELLOW' && prevAlert === 'CALM') { sfx.alert(false); pushRadio('Жовта тривога ≤70 км: БПЛА поруч.'); }
 
       state.cities.forEach(c => {
         if (c.dmgT > 0) c.dmgT = Math.max(0, c.dmgT - dt);
@@ -702,9 +799,10 @@
       const W = canvas.width, H = canvas.height;
       const vs = (state.diff ? state.diff.scale : 1) / BASE_SPAN;
       const toPx = (nx, ny) => [((nx - state.camX) * vs + 0.5) * W, ((ny - state.camY) * vs + 0.5) * H];
+      const th = RADAR_THEMES[state.themeIdx || 0];
 
-      ctx.fillStyle = '#0c1628'; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(34,211,238,0.06)'; ctx.lineWidth = 1;
+      ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = th.grid; ctx.lineWidth = 1;
       for (let i=-1;i<=11;i++){
         const [vx] = toPx(i/10, 0); const [, hy] = toPx(0, i/10);
         ctx.beginPath();ctx.moveTo(vx,0);ctx.lineTo(vx,H);ctx.stroke();
@@ -712,9 +810,11 @@
       }
       if (!state.diff) return;
 
-      // 100km & 70km rings
+      // 100km & 70km rings + rotating radar sweep
       const [rcx, rcy] = toPx(0.5, 0.46);
       const baseR = Math.min(W, H) * 0.46 * vs;
+      ctx.fillStyle = th.sweep;
+      ctx.beginPath(); ctx.moveTo(rcx, rcy); ctx.arc(rcx, rcy, baseR * 1.15, state.sweepAng - 0.35, state.sweepAng); ctx.closePath(); ctx.fill();
       ctx.setLineDash([10, 8]);
       ctx.strokeStyle = 'rgba(34,211,238,0.20)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(rcx, rcy, baseR * 1.15, 0, Math.PI*2); ctx.stroke();
@@ -724,7 +824,7 @@
 
       // Border & Dnipro
       ctx.beginPath(); border.forEach((p,i) => { const [px,py]=toPx(p[0],p[1]); i?ctx.lineTo(px,py):ctx.moveTo(px,py); }); ctx.closePath();
-      ctx.fillStyle = 'rgba(59,130,246,0.06)'; ctx.fill(); ctx.strokeStyle = 'rgba(34,211,238,0.25)'; ctx.stroke();
+      ctx.fillStyle = th.borderFill; ctx.fill(); ctx.strokeStyle = th.borderStroke; ctx.stroke();
       ctx.beginPath(); dnipro.forEach((p,i) => { const [px,py]=toPx(p[0],p[1]); i?ctx.lineTo(px,py):ctx.moveTo(px,py); });
       ctx.strokeStyle = 'rgba(59,130,246,0.32)'; ctx.lineWidth = 6; ctx.stroke();
 
@@ -762,11 +862,27 @@
         ctx.strokeRect(px - 5, py - 5, 10, 10);
       });
 
+      // Volunteer Supply Drops
+      state.drops.forEach(dr => {
+        const [px, py] = toPx(dr.x, dr.y);
+        const pulse = 1 + Math.sin(performance.now()/220) * 0.14;
+        ctx.strokeStyle = 'rgba(16,185,129,0.5)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(px, py, 16*pulse, -Math.PI/2, -Math.PI/2 + Math.PI*2*(dr.rem/dr.max)); ctx.stroke();
+        ctx.fillStyle = '#10b981'; ctx.fillRect(px-8, py-8, 16, 16);
+        ctx.fillStyle = '#07141f'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center'; ctx.fillText('+', px, py + 4);
+        ctx.fillStyle = '#10b981'; ctx.font = 'bold 10px monospace'; ctx.fillText(dr.label, px, py - 14);
+      });
+
       state.pvo.forEach(p => {
         const [px, py] = toPx(p.x, p.y);
-        ctx.strokeStyle = p.def.color; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(px, py, p.def.r*Math.min(W,H)*vs, 0, Math.PI*2); ctx.stroke();
-        ctx.fillStyle = p.def.color; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI*2); ctx.fill();
+        const rad = p.def.r * (1 + ((p.lvl || 1) - 1) * 0.15);
+        const isSel = state.selectedPvoId === p.id;
+        ctx.strokeStyle = isSel ? '#ffffff' : p.def.color; ctx.lineWidth = isSel ? 2.4 : 1.6;
+        ctx.beginPath(); ctx.arc(px, py, rad*Math.min(W,H)*vs, 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = p.def.color; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI*2); ctx.fill();
+        for (let l=0; l<(p.lvl||1); l++) {
+          ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(px - (((p.lvl||1)-1)*3) + l*6, py + 11, 2.2, 0, Math.PI*2); ctx.fill();
+        }
       });
 
       state.units.forEach(u => {
@@ -800,11 +916,20 @@
 
       state.targets.forEach(tg => {
         const [px, py] = toPx(tg.x, tg.y), [tx, ty] = toPx(tg.tx, tg.ty);
+        if (tg.trail && tg.trail.length > 1) {
+          for (let i=1; i<tg.trail.length; i++) {
+            const [ax, ay] = toPx(tg.trail[i-1][0], tg.trail[i-1][1]);
+            const [bx, by] = toPx(tg.trail[i][0], tg.trail[i][1]);
+            ctx.strokeStyle = tg.def.color; ctx.globalAlpha = 0.08 + (i / tg.trail.length) * 0.35; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
         ctx.setLineDash([5, 5]); ctx.strokeStyle = tg.def.color; ctx.globalAlpha = tg.aimKind !== 'TRANSIT' ? 0.65 : 0.25; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
         if (tg.aimKind !== 'TRANSIT') { ctx.beginPath(); ctx.arc(tx, ty, tg.def.r*Math.min(W,H)*vs, 0, Math.PI*2); ctx.stroke(); }
         ctx.setLineDash([]); ctx.globalAlpha = 1;
-        ctx.fillStyle = tg.def.color; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = tg.def.color; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2); ctx.fill();
         if (tg.distKm > 70) { ctx.font = '10px monospace'; ctx.textAlign = 'center'; ctx.fillText(`${Math.round(tg.distKm)}км`, px, py + 15); }
       });
 
@@ -822,7 +947,7 @@
         ctx.fillStyle = '#ef4444'; ctx.font = 'bold 34px monospace'; ctx.textAlign = 'center';
         ctx.fillText('ЗМІНУ ЗАВЕРШЕНО', W/2, H/2 - 15);
         ctx.fillStyle = '#facc15'; ctx.font = 'bold 18px monospace';
-        ctx.fillText(`РАХУНОК: ${Math.floor(state.score)} • ВРЯТОВАНО ПАСАЖИРІВ: ${state.paxSaved}`, W/2, H/2 + 24);
+        ctx.fillText(`РАХУНОК: ${Math.floor(state.score)} • КОМБО x${state.maxCombo} • ПАСАЖИРІВ: ${state.paxSaved}`, W/2, H/2 + 24);
       }
     }
 
@@ -839,6 +964,15 @@
       else { wb.className = 'badge calm'; wb.textContent = `ХВ.${state.wave} • ТИХО`; }
 
       document.getElementById('scoreEl').textContent = state.isSandbox ? `${Math.floor(state.score)} • ∞ 🪙` : `${Math.floor(state.score)} • ${state.coins} 🪙`;
+      const ce = document.getElementById('comboEl');
+      if (state.combo >= 2) { ce.style.display = 'inline-block'; ce.textContent = `🔥 x${state.combo}`; } else { ce.style.display = 'none'; }
+      document.getElementById('themeBtn').textContent = RADAR_THEMES[state.themeIdx || 0].label;
+      document.getElementById('muteBtn').textContent = state.muted ? '🔇' : '🔊';
+      const rb = document.getElementById('radioBar');
+      rb.style.color = state.radioUrgent ? 'var(--gold)' : 'var(--cyan)';
+      rb.style.borderColor = state.radioUrgent ? 'rgba(250,204,21,0.5)' : 'rgba(34,211,238,0.28)';
+      document.getElementById('radioText').textContent = state.radioMsg || '';
+
       document.getElementById('intText').textContent = `МЕРЕЖА ${state.integrity}%`;
       const bar = document.getElementById('intBar');
       bar.style.width = `${state.integrity}%`;
@@ -937,8 +1071,8 @@
     }
 
     window.focusTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && state.diff) [state.camX, state.camY] = clampCam(tr.x, tr.y, state.diff.scale); };
-    window.toggleTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) { tr.stop = !tr.stop; if (tr.stop) tr.boost = false; } };
-    window.boostTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) { tr.boost = !tr.boost; if (tr.boost) { tr.stop = false; tr.dwell = 0; tr.station = null; tr.isTerm = false; } } };
+    window.toggleTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) { tr.stop = !tr.stop; if (tr.stop) tr.boost = false; sfx.cmd(!tr.stop); } };
+    window.boostTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) { tr.boost = !tr.boost; if (tr.boost) { tr.stop = false; tr.dwell = 0; tr.station = null; tr.isTerm = false; } sfx.cmd(true); } };
     window.armUnit = id => { state.armedPvo = null; state.armedSandbox = null; state.armed = state.armed === id ? null : id; };
     window.armPvo = id => { state.armed = null; state.armedSandbox = null; state.armedPvo = state.armedPvo === id ? null : id; };
     window.armSandboxTarget = t => { state.armed = null; state.armedPvo = null; state.armedSandbox = state.armedSandbox === t ? null : t; };
@@ -955,6 +1089,47 @@
     window.toggleSandboxGod = () => { state.sbGod = !state.sbGod; if (state.sbGod) state.integrity = 100; };
     window.cycleSandboxSpeed = () => { state.sbSpeed = state.sbSpeed === 1 ? 2 : state.sbSpeed === 2 ? 4 : 1; };
     window.clearSandboxSky = () => { state.targets = []; state.impacts = []; state.beams = []; state.remSpawns = 0; state.alertLevel = 'CALM'; };
+    window.triggerSandboxWave = () => {
+      if (!state.isSandbox) return;
+      ['UAV','UAV','JET','MISSILE'].forEach(t => spawnTarget(t));
+      sfx.alert(true); pushRadio('Пісочниця: залп +4 цілі!', true);
+    };
+    window.spawnSupplyDropNow = () => {
+      const mega = Math.random() < 0.25;
+      const c = mega ? 45 : 22, h = mega ? 12 : 3;
+      state.drops.push({ id:Math.random(), x:0.15+Math.random()*0.7, y:0.18+Math.random()*0.62, coins:c, int:h, rem:14, max:14, label:mega?`+${c}🪙 +${h}%`:`+${c}🪙` });
+      pushRadio('Помічено волонтерський дроп на мапі!');
+    };
+    window.upgradeSelectedPvo = () => {
+      const p = state.pvo.find(x => x.id === state.selectedPvoId);
+      if (!p || (p.lvl || 1) >= 3) return;
+      const cost = Math.floor(p.def.cost * 0.7 * (p.lvl || 1));
+      if (!state.isSandbox && state.coins < cost) return;
+      if (!state.isSandbox) state.coins -= cost;
+      p.lvl = (p.lvl || 1) + 1;
+      sfx.coin();
+      state.impacts.push({ x:p.x, y:p.y, r:0.08, hit:false, label:`${p.def.name} LVL ${p.lvl}`, age:0 });
+      showPvoPill(p);
+    };
+    window.sellSelectedPvo = () => {
+      const idx = state.pvo.findIndex(x => x.id === state.selectedPvoId);
+      if (idx < 0) return;
+      const p = state.pvo[idx];
+      const refund = Math.floor(p.def.cost * (p.lvl || 1) * 0.6);
+      if (!state.isSandbox) state.coins += refund;
+      state.pvo.splice(idx, 1);
+      state.selectedPvoId = null;
+      document.getElementById('cityPill').style.display = 'none';
+      sfx.coin();
+    };
+    function showPvoPill(p) {
+      const pill = document.getElementById('cityPill');
+      const lvl = p.lvl || 1, cost = Math.floor(p.def.cost * 0.7 * lvl), ref = Math.floor(p.def.cost * lvl * 0.6);
+      pill.style.display = 'flex';
+      pill.innerHTML = `<div><b style="color:var(--gold)">${p.def.name} (LVL ${lvl}/3)</b><br><span style="color:var(--muted)">Радіус +${(lvl-1)*15}% • Вогонь +${(lvl-1)*42}%</span></div>` +
+        (lvl < 3 ? `<button style="background:#0b3529;color:var(--green);border:1px solid var(--green);font-size:11px;padding:5px 8px;" onclick="upgradeSelectedPvo()">⬆ ${state.isSandbox?'0':cost}🪙</button>` : `<span style="color:var(--green);font-weight:700;">MAX</span>`) +
+        `<button style="background:#471419;color:var(--red);border:1px solid var(--red);font-size:11px;padding:5px 8px;" onclick="sellSelectedPvo()">+${ref}🪙</button>`;
+    }
 
     function spawnSandboxTargetAt(type, x, y) {
       const def = targetDefs[type];
@@ -969,7 +1144,7 @@
       else if (inf) { aimKind = 'INFRA'; iid = inf.id; tx = inf.x; ty = inf.y; }
       else if (ct) { aimKind = 'CITY'; cid = ct.id; tx = ct.x; ty = ct.y; }
       const dx = tx - sx, dy = ty - sy, dist = Math.hypot(dx, dy) || 0.1;
-      state.targets.push({ type, def, aimKind, x:sx, y:sy, vx:dx/dist*def.speed, vy:dy/dist*def.speed, tx, ty, tid, iid, cid, hp:def.hp, distKm:dist*KM_PER_UNIT });
+      state.targets.push({ id:Math.random(), type, def, aimKind, x:sx, y:sy, vx:dx/dist*def.speed, vy:dy/dist*def.speed, tx, ty, tid, iid, cid, hp:def.hp, distKm:dist*KM_PER_UNIT, trail:[] });
     }
 
     canvas.addEventListener('mousedown', e => { dragging = true; dragMoved = false; lastMouse = { x: e.clientX, y: e.clientY }; });
@@ -994,7 +1169,8 @@
         const def = pvoShopDefs.find(p => p.id === state.armedPvo);
         if (def && (state.isSandbox || state.coins >= def.cost)) {
           if (!state.isSandbox) state.coins -= def.cost;
-          state.pvo.push({ def, x, y });
+          state.pvo.push({ id:Math.random(), def, x, y, lvl:1 });
+          sfx.coin();
           state.impacts.push({ x, y, r:def.r*0.5, hit:false, label:'ППО ПОСТАВЛЕНО', age:0 });
         }
         state.armedPvo = null;
@@ -1002,6 +1178,7 @@
         const def = unitDefs.find(u => u.id === state.armed);
         state.units.push({ def, x, y, rem: def.dur });
         state.cooldowns[def.id] = state.isSandbox ? 0 : def.cd;
+        sfx.cmd(true);
         if (def.id === 'REP') {
           state.integrity = Math.min(100, state.integrity + 14);
           state.trains.forEach(t => { if (Math.hypot(t.x - x, t.y - y) <= def.r) t.damaged = 0; });
@@ -1010,8 +1187,46 @@
       } else if (state.isSandbox && state.armedSandbox) {
         spawnSandboxTargetAt(state.armedSandbox, x, y);
       } else {
+        // 1. Supply Drop pickup
+        const drIdx = state.drops.findIndex(d => Math.hypot(d.x - x, d.y - y) < 0.075);
+        if (drIdx >= 0) {
+          const dr = state.drops.splice(drIdx, 1)[0];
+          if (!state.isSandbox) state.coins += dr.coins;
+          state.integrity = Math.min(100, state.integrity + dr.int);
+          state.score += 80; sfx.coin();
+          state.impacts.push({ x:dr.x, y:dr.y, r:0.09, hit:false, label:dr.label, age:0 });
+          pushRadio(`Зібрано волонтерський дроп ${dr.label}`);
+          return;
+        }
+        // 2. Tap aerial target for manual MVB shot!
+        const tgIdx = state.targets.findIndex(tg => Math.hypot(tg.x - x, tg.y - y) < 0.085 / state.diff.scale + 0.03);
+        if (tgIdx >= 0 && (state.isSandbox || state.manualCd <= 0)) {
+          const tg = state.targets[tgIdx];
+          const shooter = state.pvo[0] || state.cities[0] || { x:0.5, y:0.46 };
+          state.beams.push({ fx:shooter.x, fy:shooter.y, tx:tg.x, ty:tg.y, msl:tg.type==='MISSILE', age:0 });
+          sfx.shot(tg.type === 'MISSILE');
+          state.manualCd = state.isSandbox ? 0.1 : 0.85;
+          tg.hp -= 0.65;
+          if (tg.hp <= 0) {
+            state.targets.splice(tgIdx, 1);
+            state.combo++; state.maxCombo = Math.max(state.maxCombo, state.combo);
+            const bonusC = state.combo >= 3 ? 4 : 0;
+            const totalC = tg.def.coins + bonusC;
+            state.score += tg.def.pts * state.diff.scoreMult * comboMult(state.combo);
+            if (!state.isSandbox) state.coins += totalC;
+            state.saved++; sfx.boom(false); sfx.coin();
+            state.impacts.push({ x:tg.x, y:tg.y, r:tg.def.r*0.8, hit:false, label:state.combo >= 2 ? `x${state.combo} ЗБИТО! +${totalC}🪙` : `ЗБИТО! +${totalC}🪙`, age:0 });
+          }
+          return;
+        }
+        // 3. Train toggle
         const nearT = state.trains.find(t => Math.hypot(t.x - x, t.y - y) < 0.08 / state.diff.scale + 0.02);
-        if (nearT && nearT.damaged <= 0) { nearT.stop = !nearT.stop; return; }
+        if (nearT && nearT.damaged <= 0) { nearT.stop = !nearT.stop; if (nearT.stop) nearT.boost = false; sfx.cmd(!nearT.stop); return; }
+        // 4. PVO inspect / upgrade / sell
+        const nearP = state.pvo.find(p => Math.hypot(p.x - x, p.y - y) < 0.06);
+        if (nearP) { state.selectedPvoId = nearP.id; showPvoPill(nearP); return; }
+        // 5. City info
+        state.selectedPvoId = null;
         const nearC = state.cities.find(c => Math.hypot(c.x - x, c.y - y) < 0.07);
         const pill = document.getElementById('cityPill');
         if (nearC) {
@@ -1021,9 +1236,11 @@
       }
     });
 
+    document.getElementById('themeBtn').onclick = () => { state.themeIdx = ((state.themeIdx || 0) + 1) % RADAR_THEMES.length; };
+    document.getElementById('muteBtn').onclick = () => { state.muted = !state.muted; };
     document.getElementById('centerCamBtn').onclick = () => { state.camX = 0.5; state.camY = 0.46; };
     document.getElementById('schedBtn').onclick = () => { document.getElementById('schedModal').style.display = 'flex'; renderSchedule(); };
-    document.getElementById('stopThreatBtn').onclick = () => { state.trains.forEach(t => { if (t.threat && t.damaged <= 0) { t.stop = true; t.boost = false; } }); };
+    document.getElementById('stopThreatBtn').onclick = () => { state.trains.forEach(t => { if (t.threat && t.damaged <= 0) { t.stop = true; t.boost = false; } }); sfx.cmd(false); };
     document.getElementById('pauseBtn').onclick = () => { state.paused = !state.paused; };
     document.getElementById('restartBtn').onclick = () => { document.getElementById('diffModal').style.display = 'flex'; };
 

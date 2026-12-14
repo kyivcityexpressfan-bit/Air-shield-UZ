@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FlightTakeoff
@@ -59,6 +61,8 @@ fun SandboxControlBar(
     onToggleAutoWaves: () -> Unit,
     onToggleGodMode: () -> Unit,
     onCycleTimeScale: () -> Unit,
+    onTriggerWave: () -> Unit,
+    onSpawnDrop: () -> Unit,
     onClearSky: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -131,6 +135,24 @@ fun SandboxControlBar(
                 activeBg = UzRadarCyanContainer,
                 onClick = onCycleTimeScale,
                 testTag = "sandbox_cycle_speed",
+            )
+            SandboxChip(
+                label = "+Залп",
+                icon = Icons.Filled.Bolt,
+                active = false,
+                accent = UzGoldAmber,
+                activeBg = UzGoldContainer,
+                onClick = onTriggerWave,
+                testTag = "sandbox_trigger_wave",
+            )
+            SandboxChip(
+                label = "+Дроп",
+                icon = Icons.Filled.CardGiftcard,
+                active = false,
+                accent = UzSafeGreen,
+                activeBg = UzSafeGreenContainer,
+                onClick = onSpawnDrop,
+                testTag = "sandbox_spawn_drop",
             )
             SandboxChip(
                 label = "Чисте небо",

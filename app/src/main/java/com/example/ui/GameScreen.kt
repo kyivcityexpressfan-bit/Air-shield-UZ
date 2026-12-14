@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MonetizationOn
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -127,6 +130,8 @@ fun GameScreen(
                 TopTacticalHud(
                     state = state,
                     onTogglePause = viewModel::togglePause,
+                    onToggleMute = viewModel::toggleMute,
+                    onCycleRadarTheme = viewModel::cycleRadarTheme,
                     onOpenSchedule = { showSchedule = true },
                     onOpenGuide = { showGuide = true },
                     onOpenLeaderboard = onOpenLeaderboard,
@@ -201,6 +206,9 @@ fun GameScreen(
                             onPanCamera = viewModel::panCamera,
                             onResetCamera = viewModel::resetCamera,
                             onDismissCity = viewModel::dismissSelectedCity,
+                            onUpgradePvo = viewModel::upgradeSelectedPvo,
+                            onSellPvo = viewModel::sellSelectedPvo,
+                            onDismissPvo = viewModel::dismissSelectedPvo,
                             modifier = Modifier
                                 .weight(1.25f)
                                 .fillMaxHeight(),
@@ -231,6 +239,8 @@ fun GameScreen(
                                     onToggleAutoWaves = viewModel::toggleSandboxAutoWaves,
                                     onToggleGodMode = viewModel::toggleSandboxGodMode,
                                     onCycleTimeScale = viewModel::cycleSandboxTimeScale,
+                                    onTriggerWave = viewModel::triggerSandboxWaveNow,
+                                    onSpawnDrop = viewModel::spawnSupplyDropNow,
                                     onClearSky = viewModel::clearSandboxSky,
                                 )
                             }
@@ -253,6 +263,9 @@ fun GameScreen(
                         onPanCamera = viewModel::panCamera,
                         onResetCamera = viewModel::resetCamera,
                         onDismissCity = viewModel::dismissSelectedCity,
+                        onUpgradePvo = viewModel::upgradeSelectedPvo,
+                        onSellPvo = viewModel::sellSelectedPvo,
+                        onDismissPvo = viewModel::dismissSelectedPvo,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
@@ -267,6 +280,8 @@ fun GameScreen(
                             onToggleAutoWaves = viewModel::toggleSandboxAutoWaves,
                             onToggleGodMode = viewModel::toggleSandboxGodMode,
                             onCycleTimeScale = viewModel::cycleSandboxTimeScale,
+                            onTriggerWave = viewModel::triggerSandboxWaveNow,
+                            onSpawnDrop = viewModel::spawnSupplyDropNow,
                             onClearSky = viewModel::clearSandboxSky,
                         )
                     }
@@ -482,6 +497,8 @@ private fun DifficultyPickerOverlay(
 private fun TopTacticalHud(
     state: GameUiState,
     onTogglePause: () -> Unit,
+    onToggleMute: () -> Unit,
+    onCycleRadarTheme: () -> Unit,
     onOpenSchedule: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenLeaderboard: () -> Unit,
@@ -512,7 +529,7 @@ private fun TopTacticalHud(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -522,6 +539,7 @@ private fun TopTacticalHud(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
                     Box(
                         modifier = Modifier
@@ -535,6 +553,7 @@ private fun TopTacticalHud(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = badgeFg,
+                            maxLines = 1,
                         )
                     }
                     Column {
@@ -565,16 +584,56 @@ private fun TopTacticalHud(
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
+                            if (state.comboStreak >= 2) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(UzGoldContainer)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                ) {
+                                    Text(
+                                        text = "🔥 x${state.comboStreak}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = UzGoldAmber,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
                         }
                         Text(
-                            text = "🕒 ${formatGameClock(state.gameTimeMinutes)} • Евак/пас: ${state.passengersSaved}",
+                            text = "🕒 ${formatGameClock(state.gameTimeMinutes)} • Пас: ${state.passengersSaved}",
                             style = MaterialTheme.typography.labelSmall,
                             color = UzRadarCyan,
+                            maxLines = 1,
                         )
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onCycleRadarTheme,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("radar_theme_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Visibility,
+                            contentDescription = "Режим радара (${state.radarTheme.title})",
+                            tint = UzSafeGreen,
+                        )
+                    }
+                    IconButton(
+                        onClick = onToggleMute,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("mute_audio_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (state.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = if (state.isMuted) "Увімкнути звук" else "Вимкнути звук",
+                            tint = if (state.isMuted) UzTextSecondary else UzRadarCyan,
+                        )
+                    }
                     IconButton(
                         onClick = onOpenSchedule,
                         modifier = Modifier
@@ -651,6 +710,17 @@ private fun TopTacticalHud(
                     color = UzRadarCyan,
                 )
             }
+
+            val latestRadio = state.radioLog.firstOrNull()
+            if (latestRadio != null) {
+                Text(
+                    text = "📻 [${latestRadio.timeStr}] ${latestRadio.message}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (latestRadio.isUrgent) UzAlertRed else UzTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -709,6 +779,7 @@ private fun GameOverOverlay(
                         SummaryStatRow("Врятовано поїздів", "${state.trainsSaved}", UzSafeGreen)
                         SummaryStatRow("Врятовано пасажирів", "${state.passengersSaved}", UzSafeGreen)
                         SummaryStatRow("Збито повітряних цілей", "${state.threatsNeutralized}", UzAzurePrimary)
+                        SummaryStatRow("Макс. серія комбо", "${state.maxComboStreak}x", UzGoldAmber)
                         SummaryStatRow("Зароблено монет", "${state.totalCoinsEarned} 🪙", UzGoldAmber)
                     }
                 }
