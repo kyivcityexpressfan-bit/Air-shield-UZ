@@ -170,12 +170,12 @@ fun AuthScreen(
                         .padding(16.dp),
                 ) {
                     Text(
-                        text = "МОНІТОРИНГОВА ГРУПА УЗ",
+                        text = "ЗАЛІЗНИЧНИЙ ДОЗОР",
                         style = MaterialTheme.typography.headlineSmall,
                         color = UzTextPrimary,
                     )
                     Text(
-                        text = "Оперативний центр захисту залізничних маршрутів",
+                        text = "Неофіційна тактична гра захисту залізничних маршрутів",
                         style = MaterialTheme.typography.bodyMedium,
                         color = UzGoldAmber,
                     )
