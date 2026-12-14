@@ -11,21 +11,23 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -49,10 +51,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.game.AerialTarget
+import com.example.game.AlertLevel
+import com.example.game.AutoRepairTrain
+import com.example.game.CityLifeState
 import com.example.game.DeployedUnit
 import com.example.game.GameUiState
 import com.example.game.ImpactEvent
+import com.example.game.InfraKind
+import com.example.game.InfrastructureObject
+import com.example.game.PlacedPvo
+import com.example.game.PvoDefenseType
+import com.example.game.RepairTrainPhase
 import com.example.game.SpecialUnitType
+import com.example.game.TargetAimKind
 import com.example.game.TargetType
 import com.example.game.TrainCategory
 import com.example.game.TrainState
@@ -80,12 +91,15 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+private const val BASE_WORLD_SPAN = 1.24f // Shows +100km outer radar zone around Ukraine!
+
 @Composable
 fun RadarMapCanvas(
     state: GameUiState,
     onMapTap: (Float, Float) -> Unit,
     onPanCamera: (Float, Float) -> Unit,
     onResetCamera: () -> Unit,
+    onDismissCity: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "radar")
@@ -108,12 +122,21 @@ fun RadarMapCanvas(
         label = "pulse",
     )
 
-    val stationPaint = remember {
+    val cityPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            color = UzTextPrimary.toArgb()
+            textSize = 23f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+    }
+    val villagePaint = remember {
         Paint().apply {
             isAntiAlias = true
             color = UzTextSecondary.toArgb()
-            textSize = 25f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textSize = 18f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
     }
@@ -121,7 +144,7 @@ fun RadarMapCanvas(
         Paint().apply {
             isAntiAlias = true
             color = UzTextPrimary.toArgb()
-            textSize = 24f
+            textSize = 22f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
@@ -130,17 +153,32 @@ fun RadarMapCanvas(
         Paint().apply {
             isAntiAlias = true
             color = UzGoldAmber.toArgb()
-            textSize = 28f
+            textSize = 25f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
     }
+    val rangeLabelPaint = remember {
+        Paint().apply {
+            isAntiAlias = true
+            color = UzRadarCyan.copy(alpha = 0.65f).toArgb()
+            textSize = 20f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.LEFT
+        }
+    }
 
-    val mapScale = state.difficulty.mapScale
+    val viewScale = state.difficulty.mapScale / BASE_WORLD_SPAN
     val borderColor = when {
-        state.armedUnit != null -> UzGoldAmber
+        state.armedPvo != null || state.armedUnit != null -> UzGoldAmber
+        state.alertLevel == AlertLevel.RED_MISSILE -> UzAlertRed
+        state.alertLevel == AlertLevel.YELLOW_DRONE -> UzGoldAmber
         state.wavePhase == WavePhase.BREAK -> UzSafeGreen.copy(alpha = 0.7f)
         else -> UzOutline
+    }
+
+    val selectedCity = remember(state.selectedCityId, state.cities) {
+        state.cities.firstOrNull { it.settlement.id == state.selectedCityId }
     }
 
     Box(
@@ -153,19 +191,19 @@ fun RadarMapCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(mapScale, state.cameraCenterX, state.cameraCenterY) {
+                .pointerInput(viewScale, state.cameraCenterX, state.cameraCenterY) {
                     detectTapGestures { offset ->
-                        val normX = ((offset.x / size.width.toFloat()) - 0.5f) / mapScale + state.cameraCenterX
-                        val normY = ((offset.y / size.height.toFloat()) - 0.5f) / mapScale + state.cameraCenterY
-                        onMapTap(normX.coerceIn(0f, 1f), normY.coerceIn(0f, 1f))
+                        val normX = ((offset.x / size.width.toFloat()) - 0.5f) / viewScale + state.cameraCenterX
+                        val normY = ((offset.y / size.height.toFloat()) - 0.5f) / viewScale + state.cameraCenterY
+                        onMapTap(normX.coerceIn(-0.18f, 1.18f), normY.coerceIn(-0.18f, 1.18f))
                     }
                 }
-                .pointerInput(mapScale) {
-                    if (mapScale > 1.01f) {
+                .pointerInput(state.difficulty.mapScale, viewScale) {
+                    if (state.difficulty.mapScale > 1.01f) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
-                            val dx = dragAmount.x / (size.width.toFloat() * mapScale)
-                            val dy = dragAmount.y / (size.height.toFloat() * mapScale)
+                            val dx = dragAmount.x / (size.width.toFloat() * viewScale)
+                            val dy = dragAmount.y / (size.height.toFloat() * viewScale)
                             onPanCamera(dx, dy)
                         }
                     }
@@ -175,81 +213,90 @@ fun RadarMapCanvas(
             val h = size.height
             val shakeOffset = if (state.screenShake > 0.02f) {
                 Offset(
-                    x = sin(state.screenShake * 45f) * state.screenShake * 11f,
-                    y = cos(state.screenShake * 38f) * state.screenShake * 9f,
+                    x = sin(state.screenShake * 45f) * state.screenShake * 10f,
+                    y = cos(state.screenShake * 38f) * state.screenShake * 8f,
                 )
             } else {
                 Offset.Zero
             }
 
             fun toPx(nx: Float, ny: Float): Offset {
-                val sx = ((nx - state.cameraCenterX) * mapScale + 0.5f) * w + shakeOffset.x
-                val sy = ((ny - state.cameraCenterY) * mapScale + 0.5f) * h + shakeOffset.y
+                val sx = ((nx - state.cameraCenterX) * viewScale + 0.5f) * w + shakeOffset.x
+                val sy = ((ny - state.cameraCenterY) * viewScale + 0.5f) * h + shakeOffset.y
                 return Offset(sx, sy)
             }
 
-            // 1. Deep night radar background
+            // 1. Night radar background
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(Color(0xFF0E213B), UzNightBg),
-                    center = Offset(w * 0.5f, h * 0.45f),
-                    radius = maxOf(w, h) * 0.78f,
+                    center = Offset(w * 0.5f, h * 0.46f),
+                    radius = maxOf(w, h) * 0.80f,
                 )
             )
 
-            // 2. Tactical coordinate grid (scaled with world)
-            val gridSteps = (8 * mapScale).toInt().coerceAtLeast(8)
-            for (i in 1 until gridSteps) {
+            // 2. Tactical grid
+            val gridSteps = (10 * state.difficulty.mapScale).toInt().coerceAtLeast(10)
+            for (i in -1..gridSteps + 1) {
                 val n = i.toFloat() / gridSteps
                 val vx = toPx(n, 0f).x
                 val hy = toPx(0f, n).y
                 if (vx in 0f..w) {
-                    drawLine(
-                        color = UzRadarCyan.copy(alpha = 0.07f),
-                        start = Offset(vx, 0f),
-                        end = Offset(vx, h),
-                        strokeWidth = 1f,
-                    )
+                    drawLine(UzRadarCyan.copy(alpha = 0.06f), Offset(vx, 0f), Offset(vx, h), 1f)
                 }
                 if (hy in 0f..h) {
-                    drawLine(
-                        color = UzRadarCyan.copy(alpha = 0.07f),
-                        start = Offset(0f, hy),
-                        end = Offset(w, hy),
-                        strokeWidth = 1f,
-                    )
+                    drawLine(UzRadarCyan.copy(alpha = 0.06f), Offset(0f, hy), Offset(w, hy), 1f)
                 }
             }
 
-            // 3. Concentric radar range rings + sweep centered on world
-            val radarCenter = toPx(0.5f, 0.46f)
-            val maxR = min(w, h) * 0.47f * mapScale
-            listOf(0.33f, 0.66f, 1f).forEach { frac ->
-                drawCircle(
-                    color = UzRadarCyan.copy(alpha = 0.12f),
-                    radius = maxR * frac,
-                    center = radarCenter,
-                    style = Stroke(width = 1.2f),
-                )
+            // 3. +100 km early-detection ring & 70 km alert perimeter + radar sweep
+            val radarCenter = toPx(0.50f, 0.46f)
+            val baseR = min(w, h) * 0.46f * viewScale
+            val alert70R = baseR * 0.92f
+            val early100R = baseR * 1.15f
+
+            drawCircle(
+                color = UzRadarCyan.copy(alpha = 0.16f),
+                radius = early100R,
+                center = radarCenter,
+                style = Stroke(width = 1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)),
+            )
+            val alertRingColor = when (state.alertLevel) {
+                AlertLevel.RED_MISSILE -> UzAlertRed.copy(alpha = 0.45f)
+                AlertLevel.YELLOW_DRONE -> UzGoldAmber.copy(alpha = 0.42f)
+                else -> UzGoldAmber.copy(alpha = 0.16f)
             }
+            drawCircle(
+                color = alertRingColor,
+                radius = alert70R,
+                center = radarCenter,
+                style = Stroke(width = 1.8f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)),
+            )
+            drawContext.canvas.nativeCanvas.drawText(
+                "+100 КМ РАННІЙ РАДАР",
+                (radarCenter.x - early100R * 0.45f).coerceIn(14f, w - 180f),
+                (radarCenter.y - early100R + 22f).coerceIn(24f, h - 20f),
+                rangeLabelPaint,
+            )
+
             rotate(degrees = radarSweepDeg, pivot = radarCenter) {
                 drawArc(
                     brush = Brush.sweepGradient(
                         0.0f to Color.Transparent,
                         0.82f to Color.Transparent,
-                        0.96f to UzRadarCyan.copy(alpha = 0.10f),
-                        1.0f to UzRadarCyan.copy(alpha = 0.28f),
+                        0.96f to UzRadarCyan.copy(alpha = 0.09f),
+                        1.0f to UzRadarCyan.copy(alpha = 0.25f),
                         center = radarCenter,
                     ),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = true,
-                    topLeft = Offset(radarCenter.x - maxR * 1.15f, radarCenter.y - maxR * 1.15f),
-                    size = Size(maxR * 2.3f, maxR * 2.3f),
+                    topLeft = Offset(radarCenter.x - early100R, radarCenter.y - early100R),
+                    size = Size(early100R * 2f, early100R * 2f),
                 )
             }
 
-            // 4. Ukraine border silhouette
+            // 4. Ukraine border + Dnipro River
             val borderPath = Path().apply {
                 UkraineRailMap.borderOutline.forEachIndexed { idx, pt ->
                     val px = toPx(pt.x, pt.y)
@@ -257,69 +304,135 @@ fun RadarMapCanvas(
                 }
                 close()
             }
-            drawPath(path = borderPath, color = UzAzurePrimary.copy(alpha = 0.08f))
-            drawPath(path = borderPath, color = UzRadarCyan.copy(alpha = 0.25f), style = Stroke(width = 2f))
+            drawPath(path = borderPath, color = UzAzurePrimary.copy(alpha = 0.07f))
+            drawPath(path = borderPath, color = UzRadarCyan.copy(alpha = 0.24f), style = Stroke(width = 2f))
 
-            // 5. Railway corridors filtered/highlighted by difficulty
-            UkraineRailMap.corridors.forEach { corridor ->
-                val isActive = corridor.minDifficulty.ordinal <= state.difficulty.ordinal
-                val railPath = Path().apply {
-                    corridor.points.forEachIndexed { idx, pt ->
-                        val p = toPx(pt.x, pt.y)
-                        if (idx == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
-                    }
+            val riverPath = Path().apply {
+                UkraineRailMap.dniproRiver.forEachIndexed { idx, pt ->
+                    val px = toPx(pt.x, pt.y)
+                    if (idx == 0) moveTo(px.x, px.y) else lineTo(px.x, px.y)
                 }
-                if (isActive) {
+            }
+            drawPath(
+                path = riverPath,
+                color = UzAzurePrimary.copy(alpha = 0.30f),
+                style = Stroke(width = 7f * viewScale.coerceAtMost(1.5f), cap = StrokeCap.Round),
+            )
+
+            // 5. Railway corridors
+            UkraineRailMap.corridors.forEach { corridor ->
+                if (corridor.minDifficulty.ordinal <= state.difficulty.ordinal) {
+                    val railPath = Path().apply {
+                        corridor.points.forEachIndexed { idx, pt ->
+                            val p = toPx(pt.x, pt.y)
+                            if (idx == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+                        }
+                    }
                     val isCommuter = corridor.category == TrainCategory.ELEKTRYCHKA
                     drawPath(
                         path = railPath,
                         color = (if (isCommuter) UzRadarCyan else UzAzurePrimary).copy(alpha = 0.22f),
-                        style = Stroke(width = if (isCommuter) 6f else 8f, cap = StrokeCap.Round),
+                        style = Stroke(width = if (isCommuter) 5.5f else 7.5f, cap = StrokeCap.Round),
                     )
                     drawPath(
                         path = railPath,
                         color = (if (isCommuter) UzRadarCyan else UzAzureLight).copy(alpha = 0.72f),
                         style = Stroke(
-                            width = if (isCommuter) 2f else 2.6f,
+                            width = if (isCommuter) 1.8f else 2.5f,
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
                         ),
                     )
                 }
             }
 
-            // 6. Stations visible for current difficulty
-            UkraineRailMap.stations
-                .filter { it.minDifficulty.ordinal <= state.difficulty.ordinal }
-                .forEach { station ->
-                    val sp = toPx(station.x, station.y)
-                    if (sp.x in -40f..(w + 40f) && sp.y in -40f..(h + 40f)) {
-                        drawCircle(color = UzNightBg, radius = 6f, center = sp)
+            // 6. Cities, Villages, and Living City Traffic
+            state.cities.forEach { city ->
+                val sp = toPx(city.settlement.x, city.settlement.y)
+                if (sp.x in -60f..(w + 60f) && sp.y in -60f..(h + 60f)) {
+                    if (city.settlement.isVillage) {
                         drawCircle(
-                            color = UzGoldAmber,
-                            radius = 5f,
+                            color = UzSafeGreen.copy(alpha = 0.35f * city.lightsLevel),
+                            radius = 6f,
                             center = sp,
-                            style = Stroke(width = 2f),
                         )
+                        drawCircle(color = UzSafeGreen, radius = 3.2f, center = sp)
                         drawContext.canvas.nativeCanvas.drawText(
-                            station.name,
+                            city.settlement.name,
                             sp.x,
-                            sp.y + 23f,
-                            stationPaint,
+                            sp.y + 18f,
+                            villagePaint,
+                        )
+                    } else {
+                        // Warm city glow reflecting city life & blackout/alert level
+                        val glowColor = if (city.damagedTimerSec > 0f) UzAlertRed else UzGoldAmber
+                        drawCircle(
+                            color = glowColor.copy(alpha = 0.14f * city.lightsLevel),
+                            radius = 20f * viewScale.coerceIn(0.85f, 1.35f),
+                            center = sp,
+                        )
+                        drawCircle(
+                            color = glowColor.copy(alpha = 0.28f * city.lightsLevel),
+                            radius = 12f * viewScale.coerceIn(0.85f, 1.35f),
+                            center = sp,
+                            style = Stroke(width = 1.2f),
+                        )
+                        drawCircle(color = UzNightBg, radius = 6f, center = sp)
+                        drawCircle(color = UzGoldAmber, radius = 4.8f, center = sp, style = Stroke(width = 2f))
+
+                        drawContext.canvas.nativeCanvas.drawText(
+                            city.settlement.name,
+                            sp.x,
+                            sp.y + 24f,
+                            cityPaint,
                         )
                     }
                 }
+            }
 
-            // 7. Deployed Special Units
+            // City traffic / tram animated dots ("життя в містах")
+            val cityLookup = state.cities.associateBy { it.settlement.id }
+            state.cityTrafficDots.forEach { dot ->
+                val city = cityLookup[dot.cityId] ?: return@forEach
+                val cx = city.settlement.x + cos(dot.angleRad) * dot.orbitRadius
+                val cy = city.settlement.y + sin(dot.angleRad) * dot.orbitRadius * 0.8f
+                val px = toPx(cx, cy)
+                drawCircle(
+                    color = if (dot.isTram) UzRadarCyan.copy(alpha = 0.9f) else UzGoldAmber.copy(alpha = 0.8f),
+                    radius = if (dot.isTram) 3.1f else 2.2f,
+                    center = px,
+                )
+            }
+
+            // 7. City Infrastructure Objects (Bridges, Power Plants, Depots)
+            state.infrastructure.forEach { infra ->
+                drawInfrastructureMarker(
+                    infra = infra,
+                    center = toPx(infra.x, infra.y),
+                )
+            }
+
+            // 8. Permanent Placed PVO (bought with coins)
+            state.placedPvo.forEach { pvo ->
+                drawPlacedPvo(
+                    pvo = pvo,
+                    center = toPx(pvo.x, pvo.y),
+                    radiusPx = pvo.type.radius * min(w, h) * viewScale,
+                    pulsePhase = pulsePhase,
+                    sweepDeg = radarSweepDeg,
+                )
+            }
+
+            // 9. Temporary Tactical Special Units
             state.deployedUnits.forEach { unit ->
                 drawDeployedUnit(
                     unit = unit,
                     center = toPx(unit.x, unit.y),
-                    radiusPx = unit.radius * min(w, h) * mapScale,
+                    radiusPx = unit.radius * min(w, h) * viewScale,
                     pulsePhase = pulsePhase,
                 )
             }
 
-            // 8. Interceptor tracer beams
+            // 10. Interceptor Tracer Beams
             state.beams.forEach { beam ->
                 val alpha = (1f - beam.ageSec / beam.maxAgeSec).coerceIn(0f, 1f)
                 val from = toPx(beam.fromX, beam.fromY)
@@ -334,42 +447,51 @@ fun RadarMapCanvas(
                 )
             }
 
-            // 9. Trains (Express & Elektrycky)
+            // 11. Autonomous Repair Trains
+            state.autoRepairTrains.forEach { rep ->
+                drawAutoRepairTrain(
+                    repairTrain = rep,
+                    center = toPx(rep.x, rep.y),
+                    pulsePhase = pulsePhase,
+                )
+            }
+
+            // 12. Trains (Express & Elektrycky)
             state.trains.forEach { train ->
-                val center = toPx(train.x, train.y)
                 drawTrainMarker(
                     train = train,
-                    center = center,
+                    center = toPx(train.x, train.y),
                     isSelected = train.id == state.selectedTrainId,
                     pulsePhase = pulsePhase,
                     labelPaint = trainLabelPaint,
                 )
             }
 
-            // 10. Aerial targets + trajectory lines
+            // 13. Aerial Targets (+100km early radar visibility!)
             state.targets.forEach { target ->
                 drawAerialTarget(
                     target = target,
                     pos = toPx(target.x, target.y),
                     aimPos = toPx(target.targetX, target.targetY),
-                    blastRadiusPx = target.type.blastRadius * min(w, h) * mapScale,
+                    blastRadiusPx = target.type.blastRadius * min(w, h) * viewScale,
                     pulsePhase = pulsePhase,
+                    rangePaint = villagePaint,
                 )
             }
 
-            // 11. Impacts
+            // 14. Impacts
             state.impacts.forEach { impact ->
                 drawImpactEffect(
                     impact = impact,
                     center = toPx(impact.x, impact.y),
-                    baseRadiusPx = impact.radius * min(w, h) * mapScale,
+                    baseRadiusPx = impact.radius * min(w, h) * viewScale,
                     labelPaint = impactLabelPaint,
                 )
             }
         }
 
-        // Map hint / Center button on Medium & Hard
-        if (mapScale > 1.01f) {
+        // Camera Reset button on Medium / Hard
+        if (state.difficulty.mapScale > 1.01f) {
             SmallFloatingActionButton(
                 onClick = onResetCamera,
                 containerColor = UzSurface.copy(alpha = 0.9f),
@@ -378,30 +500,42 @@ fun RadarMapCanvas(
                     .align(Alignment.BottomEnd)
                     .padding(10.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.CenterFocusStrong,
-                    contentDescription = "Центрувати мапу",
-                )
+                Icon(Icons.Filled.CenterFocusStrong, contentDescription = "Центрувати мапу")
             }
         }
 
-        if (state.armedUnit != null) {
+        // Placement prompt banner
+        val activePlacementText = when {
+            state.armedPvo != null -> "НАТИСНІТЬ НА МАПІ: ПОСТАВИТИ ${state.armedPvo.shortName} (${state.armedPvo.costCoins}🪙)"
+            state.armedUnit != null -> "НАТИСНІТЬ НА МАПІ: ${state.armedUnit.shortName}"
+            else -> null
+        }
+        if (activePlacementText != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 10.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(UzNightBg.copy(alpha = 0.88f))
+                    .background(UzNightBg.copy(alpha = 0.90f))
                     .border(1.dp, UzGoldAmber, RoundedCornerShape(50))
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = "НАТИСНІТЬ НА МАПІ: ${state.armedUnit.shortName}",
+                    text = activePlacementText,
                     style = MaterialTheme.typography.labelMedium,
                     color = UzGoldAmber,
                 )
             }
-        } else if (mapScale > 1.01f) {
+        } else if (selectedCity != null) {
+            CityLifeInfoPill(
+                city = selectedCity,
+                infraList = state.infrastructure.filter { it.cityId == selectedCity.settlement.id },
+                onDismiss = onDismissCity,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp),
+            )
+        } else if (state.difficulty.mapScale > 1.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -412,12 +546,158 @@ fun RadarMapCanvas(
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "Тягніть мапу • Масштаб ${state.difficulty.mapScale}x",
+                    text = "Тягніть мапу • ${state.difficulty.mapScale}x",
                     style = MaterialTheme.typography.labelSmall,
                     color = UzTextSecondary,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CityLifeInfoPill(
+    city: CityLifeState,
+    infraList: List<InfrastructureObject>,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(UzSurface.copy(alpha = 0.94f))
+            .border(1.dp, UzGoldAmber.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column {
+            Text(
+                text = "${city.settlement.name} (${city.settlement.populationLabel})",
+                style = MaterialTheme.typography.labelLarge,
+                color = UzGoldAmber,
+            )
+            Text(
+                text = city.statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = UzTextPrimary,
+            )
+            if (infraList.isNotEmpty()) {
+                val infraSummary = infraList.joinToString(" • ") { "${it.name}: ${it.hp}%" }
+                Text(
+                    text = infraSummary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UzRadarCyan,
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Filled.Close,
+            contentDescription = "Закрити",
+            tint = UzTextSecondary,
+            modifier = Modifier.clickable { onDismiss() },
+        )
+    }
+}
+
+private fun DrawScope.drawInfrastructureMarker(
+    infra: InfrastructureObject,
+    center: Offset,
+) {
+    val color = when {
+        infra.isOffline -> UzAlertRed
+        infra.isDamaged -> UzGoldAmber
+        infra.kind == InfraKind.BRIDGE -> UzRadarCyan
+        else -> UzAzureLight
+    }
+    val sizePx = 11f
+    drawRoundRect(
+        color = UzNightBg,
+        topLeft = Offset(center.x - sizePx * 0.6f, center.y - sizePx * 0.6f),
+        size = Size(sizePx * 1.2f, sizePx * 1.2f),
+        cornerRadius = CornerRadius(3f, 3f),
+    )
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(center.x - sizePx * 0.6f, center.y - sizePx * 0.6f),
+        size = Size(sizePx * 1.2f, sizePx * 1.2f),
+        cornerRadius = CornerRadius(3f, 3f),
+        style = Stroke(width = 2f),
+    )
+    if (infra.kind == InfraKind.BRIDGE) {
+        drawLine(color, Offset(center.x - 9f, center.y), Offset(center.x + 9f, center.y), 2.2f)
+    }
+    if (infra.isDamaged) {
+        val ratio = (infra.hp / infra.maxHp.toFloat()).coerceIn(0f, 1f)
+        drawRect(UzNightBg, Offset(center.x - 11f, center.y - 12f), Size(22f, 3.5f))
+        drawRect(color, Offset(center.x - 11f, center.y - 12f), Size(22f * ratio, 3.5f))
+    }
+}
+
+private fun DrawScope.drawPlacedPvo(
+    pvo: PlacedPvo,
+    center: Offset,
+    radiusPx: Float,
+    pulsePhase: Float,
+    sweepDeg: Float,
+) {
+    val color = when (pvo.type) {
+        PvoDefenseType.ZUSHKA_AA -> UzGoldAmber
+        PvoDefenseType.POKROVA_EW -> UzRadarCyan
+        PvoDefenseType.IRIS_SAM -> UzSafeGreen
+    }
+    drawCircle(color = color.copy(alpha = 0.08f), radius = radiusPx, center = center)
+    drawCircle(
+        color = color.copy(alpha = 0.50f),
+        radius = radiusPx,
+        center = center,
+        style = Stroke(width = 1.8f),
+    )
+    // Permanent radar turret diamond
+    val s = 9f
+    val path = Path().apply {
+        moveTo(center.x, center.y - s)
+        lineTo(center.x + s, center.y)
+        lineTo(center.x, center.y + s)
+        lineTo(center.x - s, center.y)
+        close()
+    }
+    drawPath(path, color = UzNightBg)
+    drawPath(path, color = color, style = Stroke(width = 2.4f))
+    rotate(degrees = sweepDeg, pivot = center) {
+        drawLine(color, center, Offset(center.x + 11f, center.y), strokeWidth = 2.2f)
+    }
+    if (pulsePhase > 0.7f) {
+        drawCircle(color = color.copy(alpha = 0.35f), radius = 14f, center = center, style = Stroke(1.2f))
+    }
+}
+
+private fun DrawScope.drawAutoRepairTrain(
+    repairTrain: AutoRepairTrain,
+    center: Offset,
+    pulsePhase: Float,
+) {
+    val deg = repairTrain.angleRad * 180f / PI.toFloat()
+    if (repairTrain.phase == RepairTrainPhase.WORKING) {
+        drawCircle(
+            color = UzSafeGreen.copy(alpha = (1f - pulsePhase) * 0.45f),
+            radius = 12f + pulsePhase * 16f,
+            center = center,
+            style = Stroke(width = 2.5f),
+        )
+    }
+    rotate(degrees = deg, pivot = center) {
+        drawRoundRect(
+            color = UzGoldAmber,
+            topLeft = Offset(center.x - 13f, center.y - 6f),
+            size = Size(26f, 12f),
+            cornerRadius = CornerRadius(4f, 4f),
+        )
+        drawRoundRect(
+            color = UzSafeGreen,
+            topLeft = Offset(center.x - 6f, center.y - 6f),
+            size = Size(12f, 12f),
+        )
     }
 }
 
@@ -448,8 +728,8 @@ private fun DrawScope.drawDeployedUnit(
         center = center,
         style = Stroke(width = 2f),
     )
-    drawCircle(color = color, radius = 9f, center = center)
-    drawCircle(color = UzNightBg, radius = 4f, center = center)
+    drawCircle(color = color, radius = 8f, center = center)
+    drawCircle(color = UzNightBg, radius = 3.5f, center = center)
 }
 
 private fun DrawScope.drawTrainMarker(
@@ -472,27 +752,27 @@ private fun DrawScope.drawTrainMarker(
     if (train.isThreatened || isSelected) {
         drawCircle(
             color = statusColor.copy(alpha = if (train.isThreatened) 0.26f else 0.16f),
-            radius = if (train.isThreatened) 24f + pulsePhase * 8f else 21f,
+            radius = if (train.isThreatened) 23f + pulsePhase * 7f else 20f,
             center = center,
         )
         drawCircle(
             color = statusColor.copy(alpha = 0.85f),
-            radius = 21f,
+            radius = 20f,
             center = center,
             style = Stroke(width = if (isSelected) 2.5f else 1.8f),
         )
     }
 
     val deg = (train.angleRad * 180f / PI.toFloat())
-    val bodyW = if (isElektrycka) 24f else 32f
-    val bodyH = if (isElektrycka) 13f else 15f
+    val bodyW = if (isElektrycka) 22f else 30f
+    val bodyH = if (isElektrycka) 12f else 14f
 
     rotate(degrees = deg, pivot = center) {
         if (train.status == TrainStatus.MOVING) {
             val beam = Path().apply {
                 moveTo(center.x + bodyW * 0.4f, center.y)
-                lineTo(center.x + bodyW * 1.15f, center.y - 9f)
-                lineTo(center.x + bodyW * 1.15f, center.y + 9f)
+                lineTo(center.x + bodyW * 1.15f, center.y - 8f)
+                lineTo(center.x + bodyW * 1.15f, center.y + 8f)
                 close()
             }
             drawPath(beam, color = UzGoldAmber.copy(alpha = 0.22f))
@@ -508,10 +788,9 @@ private fun DrawScope.drawTrainMarker(
             topLeft = Offset(center.x - bodyW / 2f + 1f, center.y - bodyH / 2f + 1f),
             size = Size(bodyW - 2f, bodyH - 2f),
             cornerRadius = CornerRadius(4f, 4f),
-            style = Stroke(width = 2.4f),
+            style = Stroke(width = 2.2f),
         )
         if (isElektrycka) {
-            // Commuter dual-stripe accent for Elektrycka
             drawLine(
                 color = UzGoldAmber,
                 start = Offset(center.x - 4f, center.y - bodyH / 2f + 2f),
@@ -519,14 +798,14 @@ private fun DrawScope.drawTrainMarker(
                 strokeWidth = 2f,
             )
         }
-        drawCircle(color = statusColor, radius = 3.2f, center = Offset(center.x + bodyW * 0.28f, center.y))
+        drawCircle(color = statusColor, radius = 3f, center = Offset(center.x + bodyW * 0.28f, center.y))
     }
 
     labelPaint.color = statusColor.toArgb()
     drawContext.canvas.nativeCanvas.drawText(
         if (isElektrycka) "${train.number} ЕЛ" else train.number,
         center.x,
-        center.y - 22f,
+        center.y - 20f,
         labelPaint,
     )
 }
@@ -537,6 +816,7 @@ private fun DrawScope.drawAerialTarget(
     aimPos: Offset,
     blastRadiusPx: Float,
     pulsePhase: Float,
+    rangePaint: Paint,
 ) {
     val color = when (target.type) {
         TargetType.SHAHED_UAV -> UzDroneOrange
@@ -544,34 +824,27 @@ private fun DrawScope.drawAerialTarget(
         TargetType.MISSILE -> UzAlertRed
     }
 
-    // Trajectory: strong danger vector if aimed near a train; subtle dim path if transit
-    val lineAlpha = if (target.isAimedAtTrain) 0.44f else 0.16f
+    val isDangerous = target.aimKind != TargetAimKind.TRANSIT
+    val lineAlpha = if (isDangerous) 0.42f else 0.16f
     drawLine(
         color = color.copy(alpha = lineAlpha),
         start = pos,
         end = aimPos,
-        strokeWidth = if (target.isAimedAtTrain) 1.8f else 1.1f,
+        strokeWidth = if (isDangerous) 1.7f else 1.1f,
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f),
     )
 
-    if (target.isAimedAtTrain) {
+    if (isDangerous) {
         drawCircle(
             color = color.copy(alpha = 0.14f + pulsePhase * 0.08f),
             radius = blastRadiusPx,
             center = aimPos,
         )
         drawCircle(
-            color = color.copy(alpha = 0.65f),
+            color = color.copy(alpha = 0.60f),
             radius = blastRadiusPx,
             center = aimPos,
-            style = Stroke(width = 1.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)),
-        )
-    } else {
-        drawCircle(
-            color = color.copy(alpha = 0.22f),
-            radius = blastRadiusPx * 0.45f,
-            center = aimPos,
-            style = Stroke(width = 1f),
+            style = Stroke(width = 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)),
         )
     }
 
@@ -580,10 +853,10 @@ private fun DrawScope.drawAerialTarget(
         when (target.type) {
             TargetType.SHAHED_UAV -> {
                 val p = Path().apply {
-                    moveTo(pos.x + 12f, pos.y)
-                    lineTo(pos.x - 10f, pos.y - 9f)
-                    lineTo(pos.x - 5f, pos.y)
-                    lineTo(pos.x - 10f, pos.y + 9f)
+                    moveTo(pos.x + 11f, pos.y)
+                    lineTo(pos.x - 9f, pos.y - 8f)
+                    lineTo(pos.x - 4f, pos.y)
+                    lineTo(pos.x - 9f, pos.y + 8f)
                     close()
                 }
                 drawPath(p, color = color)
@@ -591,16 +864,16 @@ private fun DrawScope.drawAerialTarget(
             TargetType.JET_UAV -> {
                 drawLine(
                     color = UzGoldAmber.copy(alpha = 0.75f),
-                    start = Offset(pos.x - 22f, pos.y),
-                    end = Offset(pos.x - 9f, pos.y),
-                    strokeWidth = 3.5f,
+                    start = Offset(pos.x - 20f, pos.y),
+                    end = Offset(pos.x - 8f, pos.y),
+                    strokeWidth = 3.2f,
                     cap = StrokeCap.Round,
                 )
                 val p = Path().apply {
-                    moveTo(pos.x + 15f, pos.y)
-                    lineTo(pos.x - 11f, pos.y - 11f)
-                    lineTo(pos.x - 6f, pos.y)
-                    lineTo(pos.x - 11f, pos.y + 11f)
+                    moveTo(pos.x + 14f, pos.y)
+                    lineTo(pos.x - 10f, pos.y - 10f)
+                    lineTo(pos.x - 5f, pos.y)
+                    lineTo(pos.x - 10f, pos.y + 10f)
                     close()
                 }
                 drawPath(p, color = color)
@@ -608,18 +881,18 @@ private fun DrawScope.drawAerialTarget(
             TargetType.MISSILE -> {
                 drawLine(
                     color = UzAlertRedBright.copy(alpha = 0.85f),
-                    start = Offset(pos.x - 28f, pos.y),
-                    end = Offset(pos.x - 10f, pos.y),
-                    strokeWidth = 4.2f,
+                    start = Offset(pos.x - 25f, pos.y),
+                    end = Offset(pos.x - 9f, pos.y),
+                    strokeWidth = 4f,
                     cap = StrokeCap.Round,
                 )
                 val p = Path().apply {
-                    moveTo(pos.x + 17f, pos.y)
-                    lineTo(pos.x - 9f, pos.y - 6f)
-                    lineTo(pos.x - 13f, pos.y - 10f)
-                    lineTo(pos.x - 10f, pos.y)
-                    lineTo(pos.x - 13f, pos.y + 10f)
-                    lineTo(pos.x - 9f, pos.y + 6f)
+                    moveTo(pos.x + 16f, pos.y)
+                    lineTo(pos.x - 8f, pos.y - 5f)
+                    lineTo(pos.x - 12f, pos.y - 9f)
+                    lineTo(pos.x - 9f, pos.y)
+                    lineTo(pos.x - 12f, pos.y + 9f)
+                    lineTo(pos.x - 8f, pos.y + 5f)
                     close()
                 }
                 drawPath(p, color = color)
@@ -627,10 +900,20 @@ private fun DrawScope.drawAerialTarget(
         }
     }
 
+    if (target.distanceKm > UkraineRailMap.ALERT_RADIUS_KM) {
+        rangePaint.color = color.copy(alpha = 0.85f).toArgb()
+        drawContext.canvas.nativeCanvas.drawText(
+            "${target.distanceKm.toInt()}км",
+            pos.x,
+            pos.y + 20f,
+            rangePaint,
+        )
+    }
+
     if (target.hp < target.maxHp) {
         val ratio = (target.hp / target.maxHp).coerceIn(0f, 1f)
-        drawRect(color = UzNightBg, topLeft = Offset(pos.x - 12f, pos.y - 18f), size = Size(24f, 4f))
-        drawRect(color = color, topLeft = Offset(pos.x - 12f, pos.y - 18f), size = Size(24f * ratio, 4f))
+        drawRect(color = UzNightBg, topLeft = Offset(pos.x - 11f, pos.y - 17f), size = Size(22f, 4f))
+        drawRect(color = color, topLeft = Offset(pos.x - 11f, pos.y - 17f), size = Size(22f * ratio, 4f))
     }
 }
 
@@ -646,13 +929,13 @@ private fun DrawScope.drawImpactEffect(
     val ringR = baseRadiusPx * (0.4f + 0.9f * t)
 
     drawCircle(color = color.copy(alpha = alpha * 0.28f), radius = ringR, center = center)
-    drawCircle(color = color.copy(alpha = alpha), radius = ringR, center = center, style = Stroke(width = 3.5f))
+    drawCircle(color = color.copy(alpha = alpha), radius = ringR, center = center, style = Stroke(width = 3.2f))
 
     labelPaint.color = color.copy(alpha = alpha).toArgb()
     drawContext.canvas.nativeCanvas.drawText(
         impact.label,
         center.x,
-        center.y - 16f - t * 28f,
+        center.y - 14f - t * 26f,
         labelPaint,
     )
 }

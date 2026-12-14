@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>УЗ Монітор — Моніторингова група Укрзалізниці</title>
+  <title>Залізничний Дозор — Веб-радар</title>
   <style>
     :root {
       --bg: #070e1a;
@@ -30,7 +30,7 @@
       justify-content: center;
       padding: 12px;
     }
-    .app { width: 100%; max-width: 1160px; display: flex; flex-direction: column; gap: 10px; }
+    .app { width: 100%; max-width: 1180px; display: flex; flex-direction: column; gap: 10px; }
     .hud {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -48,12 +48,14 @@
       border-radius: 8px;
       font-family: monospace;
       font-weight: 700;
-      font-size: 13px;
+      font-size: 12px;
     }
-    .badge.alert { background: rgba(239,68,68,0.2); border: 1px solid var(--red); color: var(--red); }
+    .badge.red { background: rgba(239,68,68,0.22); border: 1px solid var(--red); color: var(--red); }
+    .badge.yellow { background: rgba(250,204,21,0.2); border: 1px solid var(--gold); color: var(--gold); }
+    .badge.cyan { background: rgba(34,211,238,0.16); border: 1px solid var(--cyan); color: var(--cyan); }
     .badge.calm { background: rgba(16,185,129,0.2); border: 1px solid var(--green); color: var(--green); }
-    .score { font-family: monospace; font-size: 22px; font-weight: 800; color: var(--gold); }
-    .integrity-wrap { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 8px; font-family: monospace; font-size: 12px; }
+    .score { font-family: monospace; font-size: 19px; font-weight: 800; color: var(--gold); }
+    .integrity-wrap { flex: 1; min-width: 190px; display: flex; align-items: center; gap: 8px; font-family: monospace; font-size: 12px; }
     .bar { flex: 1; height: 8px; background: var(--surface-low); border-radius: 4px; overflow: hidden; }
     .bar > div { height: 100%; background: var(--green); transition: width 0.2s, background 0.2s; }
     .main-grid { display: grid; grid-template-columns: 1.35fr 0.95fr; gap: 10px; }
@@ -76,10 +78,10 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      max-height: 640px;
+      max-height: 670px;
     }
-    .panel-title { font-family: monospace; font-weight: 700; color: var(--gold); font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
-    .board-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 250px; padding-right: 2px; }
+    .panel-title { font-family: monospace; font-weight: 700; color: var(--gold); font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .board-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 230px; padding-right: 2px; }
     .train-row {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -101,7 +103,7 @@
     button {
       border: none;
       border-radius: 9px;
-      padding: 8px 12px;
+      padding: 7px 11px;
       font-weight: 700;
       font-family: monospace;
       cursor: pointer;
@@ -111,18 +113,18 @@
     button.stop { background: #471419; color: var(--red); border: 1px solid var(--red); }
     button.go { background: #0b3529; color: var(--green); border: 1px solid var(--green); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .units { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .units { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .unit-btn {
       background: var(--surface);
       border: 1px solid var(--border);
       text-align: left;
-      padding: 8px;
+      padding: 7px;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
     }
     .unit-btn.armed { border-color: var(--gold); background: rgba(250, 204, 21, 0.14); }
-    .lb-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 12px; }
+    .lb-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px; font-size: 12px; }
     .lb-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: monospace; }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(7,14,26,0.88);
@@ -130,26 +132,31 @@
     }
     .modal {
       background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px;
-      max-width: 520px; width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+      max-width: 540px; width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 12px;
     }
     .diff-card {
       background: var(--surface-low); border: 1.5px solid var(--border); border-radius: 12px;
       padding: 12px 14px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
     }
     .diff-card:hover { border-color: var(--gold); }
+    .city-pill {
+      position: absolute; left: 10px; bottom: 10px; background: rgba(17,31,54,0.94);
+      border: 1px solid var(--gold); border-radius: 10px; padding: 8px 10px; font-size: 11px;
+      display: none; gap: 8px; align-items: center;
+    }
   </style>
 </head>
 <body>
   <div class="app">
     <div class="hud">
       <div class="brand">
-        <span class="badge alert" id="waveBadge">ТРИВОГА • ХВ. 1</span>
+        <span class="badge calm" id="waveBadge">СПОКІЙНО</span>
         <div>
-          <div style="font-weight:800;font-size:15px;">МОНІТОРИНГОВА ГРУПА УЗ</div>
-          <div style="font-size:11px;color:var(--muted);" id="diffSub">Легкий режим • Мапа 1x</div>
+          <div style="font-weight:800;font-size:15px;">ЗАЛІЗНИЧНИЙ ДОЗОР</div>
+          <div style="font-size:11px;color:var(--muted);" id="diffSub">Радар +100 км • Жовта/Червона тривога 70 км</div>
         </div>
       </div>
-      <div class="score" id="scoreEl">0</div>
+      <div class="score" id="scoreEl">0 • 120 🪙</div>
       <div class="integrity-wrap">
         <span id="intText">МЕРЕЖА 100%</span>
         <div class="bar"><div id="intBar" style="width:100%;"></div></div>
@@ -163,24 +170,30 @@
     <div class="main-grid">
       <div class="radar-wrap">
         <canvas id="radar" width="840" height="630"></canvas>
+        <div class="city-pill" id="cityPill"></div>
         <button id="centerCamBtn" style="display:none;position:absolute;right:10px;bottom:10px;background:rgba(17,31,54,0.9);border:1px solid var(--cyan);color:var(--cyan);font-size:11px;padding:6px 10px;">ЦЕНТР МАПИ</button>
       </div>
 
       <div class="panel">
         <div class="panel-title">
-          <span>ТАБЛО ПОЇЗДІВ ТА ЕЛЕКТРИЧОК</span>
+          <span>ТАБЛО ПОЇЗДІВ (ПАСАЖИРИ І ЗАПІЗНЕННЯ)</span>
           <button id="stopThreatBtn" class="stop" style="display:none;padding:4px 8px;">СТОП ЗАГРОЗА</button>
         </div>
         <div class="board-list" id="board"></div>
 
         <div class="panel-title">
-          <span>СПЕЦТЕХНІКА (ОБЕРІТЬ І НАТИСНІТЬ НА МАПУ)</span>
+          <span>ПОСТІЙНЕ ППО ЗА МОНЕТКИ 🪙 (СТОЇТЬ ПОСТІЙНО)</span>
         </div>
-        <div class="units" id="units"></div>
+        <div class="units" id="pvoShop"></div>
+
+        <div class="panel-title">
+          <span>СПЕЦТЕХНІКА ЗАХИСТУ (КД)</span>
+        </div>
+        <div class="units" style="grid-template-columns:repeat(2,1fr);" id="units"></div>
 
         <div class="lb-box">
-          <div class="panel-title" style="margin-bottom:6px;">
-            <span>ТАБЛИЦЯ ЛІДЕРІВ (ВЕБ)</span>
+          <div class="panel-title" style="margin-bottom:4px;">
+            <span>ЛОКАЛЬНІ РЕКОРДИ</span>
           </div>
           <div id="lbList"></div>
         </div>
@@ -190,28 +203,28 @@
 
   <div class="modal-backdrop" id="diffModal">
     <div class="modal">
-      <div style="font-family:monospace;font-size:18px;font-weight:800;color:var(--gold);">ОБЕРІТЬ СКЛАДНІСТЬ ТА МАПУ</div>
+      <div style="font-family:monospace;font-size:18px;font-weight:800;color:var(--gold);">ЗАЛІЗНИЧНИЙ ДОЗОР</div>
       <div style="font-size:13px;color:var(--muted);line-height:1.45;">
-        Тривоги йдуть хвилями (Хв.1: БПЛА → Хв.2: +Реактивні → Хв.3: +Ракети) з перервами по 15 секунд. Не всі цілі летять на поїзди — слідкуйте за вектором загрози!
+        Цілі видно за +100 км до залізниці та міст. При вході у 70 км оголошується Жовта (БПЛА) або Червона (ракети) тривога. Заробляйте монетки та ставте постійне ППО! Після прильоту по колії ремпотяг виїжджає сам.
       </div>
       <div class="diff-card" style="border-color:rgba(16,185,129,0.7);" onclick="chooseDifficulty('EASY')">
         <div>
           <div style="color:var(--green);font-weight:800;font-family:monospace;">ЛЕГКИЙ</div>
-          <div style="font-size:12px;color:var(--text);">Звичайна мапа 1x • 4 поїзди (експреси + електрички)</div>
+          <div style="font-size:12px;color:var(--text);">Звичайна мапа 1x • 4 поїзди + міста й села</div>
         </div>
         <span style="color:var(--green);font-family:monospace;font-weight:800;">СТАРТ</span>
       </div>
       <div class="diff-card" style="border-color:rgba(250,204,21,0.7);" onclick="chooseDifficulty('MEDIUM')">
         <div>
           <div style="color:var(--gold);font-weight:800;font-family:monospace;">СЕРЕДНІЙ</div>
-          <div style="font-size:12px;color:var(--text);">Збільшена мапа 1.6x (тягніть мишею) • 9 поїздів</div>
+          <div style="font-size:12px;color:var(--text);">Збільшена мапа 1.6x • 9 поїздів (експреси + електрички)</div>
         </div>
         <span style="color:var(--gold);font-family:monospace;font-weight:800;">СТАРТ</span>
       </div>
       <div class="diff-card" style="border-color:rgba(239,68,68,0.7);" onclick="chooseDifficulty('HARD')">
         <div>
           <div style="color:var(--red);font-weight:800;font-family:monospace;">СКЛАДНИЙ</div>
-          <div style="font-size:12px;color:var(--text);">Величезна мапа 2.3x • 15 поїздів по всій Україні</div>
+          <div style="font-size:12px;color:var(--text);">Величезна мапа 2.3x • 15 поїздів, усі міста й мости</div>
         </div>
         <span style="color:var(--red);font-family:monospace;font-weight:800;">СТАРТ</span>
       </div>
@@ -221,50 +234,88 @@
   <script>
     const canvas = document.getElementById('radar');
     const ctx = canvas.getContext('2d');
+    const KM_PER_UNIT = 700;
+    const BASE_SPAN = 1.24;
     const DIFFS = {
       EASY: { title: 'Легкий', scale: 1.0, maxTrains: 4, spdMult: 0.85, scoreMult: 1.0, baseSpawns: 5 },
       MEDIUM: { title: 'Середній', scale: 1.6, maxTrains: 9, spdMult: 1.0, scoreMult: 1.3, baseSpawns: 7 },
       HARD: { title: 'Складний', scale: 2.3, maxTrains: 15, spdMult: 1.15, scoreMult: 1.75, baseSpawns: 10 },
     };
+    const dnipro = [[0.51,0.11],[0.50,0.24],[0.57,0.35],[0.63,0.44],[0.74,0.52],[0.79,0.70],[0.66,0.79],[0.56,0.84]];
+    const border = [[0.09,0.22],[0.24,0.14],[0.45,0.10],[0.67,0.10],[0.86,0.16],[0.94,0.34],[0.91,0.54],[0.85,0.73],[0.71,0.87],[0.58,0.90],[0.49,0.85],[0.36,0.75],[0.22,0.62],[0.10,0.48],[0.07,0.32]];
     const corridors = [
-      { id: 'kl', num: '№ 715', name: 'Київ — Львів', cat: 'EX', min: 0, spd: 0.056, pts: [[0.50,0.24],[0.32,0.30],[0.14,0.34]] },
-      { id: 'kh', num: '№ 724', name: 'Київ — Харків', cat: 'EX', min: 0, spd: 0.058, pts: [[0.50,0.24],[0.68,0.34],[0.84,0.27]] },
-      { id: 'kf', num: '№ 6012', name: 'Київ — Фастів', cat: 'EL', min: 0, spd: 0.042, pts: [[0.50,0.24],[0.44,0.31],[0.35,0.44]] },
-      { id: 'dh', num: '№ 6508', name: 'Дніпро — Харків', cat: 'EL', min: 0, spd: 0.040, pts: [[0.74,0.52],[0.79,0.40],[0.84,0.27]] },
-      { id: 'ko', num: '№ 105', name: 'Київ — Одеса', cat: 'EX', min: 1, spd: 0.055, pts: [[0.50,0.24],[0.45,0.54],[0.48,0.80]] },
-      { id: 'dz', num: '№ 6504', name: 'Дніпро — Запоріжжя', cat: 'EL', min: 1, spd: 0.044, pts: [[0.74,0.52],[0.77,0.61],[0.79,0.70]] },
-      { id: 'vd', num: '№ 086', name: 'Вінниця — Дніпро', cat: 'EX', min: 1, spd: 0.052, pts: [[0.35,0.44],[0.55,0.49],[0.74,0.52]] },
-      { id: 'ls', num: '№ 6108', name: 'Львів — Стрий', cat: 'EL', min: 1, spd: 0.045, pts: [[0.14,0.34],[0.13,0.41],[0.12,0.48]] },
-      { id: 'kz', num: '№ 6414', name: 'Київ — Житомир', cat: 'EL', min: 1, spd: 0.043, pts: [[0.50,0.24],[0.44,0.25],[0.38,0.27]] },
-      { id: 'kc', num: '№ 6802', name: 'Київ — Чернігів', cat: 'EL', min: 2, spd: 0.044, pts: [[0.50,0.24],[0.53,0.18],[0.55,0.13]] },
-      { id: 'hs', num: '№ 6204', name: 'Харків — Суми', cat: 'EL', min: 2, spd: 0.043, pts: [[0.84,0.27],[0.79,0.22],[0.74,0.17]] },
-      { id: 'kr', num: '№ 043', name: 'Київ — Рівне', cat: 'EX', min: 2, spd: 0.056, pts: [[0.50,0.24],[0.37,0.25],[0.24,0.24]] },
-      { id: 'dk', num: '№ 6402', name: 'Дніпро — Кривий Ріг', cat: 'EL', min: 2, spd: 0.045, pts: [[0.74,0.52],[0.69,0.58],[0.64,0.63]] },
-      { id: 'om', num: '№ 6310', name: 'Одеса — Миколаїв', cat: 'EL', min: 2, spd: 0.044, pts: [[0.48,0.80],[0.53,0.78],[0.57,0.77]] },
-      { id: 'li', num: '№ 6422', name: 'Львів — Ів.-Фр.', cat: 'EL', min: 2, spd: 0.042, pts: [[0.14,0.34],[0.14,0.46],[0.16,0.56]] },
+      { id:'kl', num:'№ 715', name:'Київ — Львів', cat:'EX', min:0, spd:0.056, pax:540, pts:[[0.50,0.24],[0.32,0.30],[0.14,0.34]] },
+      { id:'kh', num:'№ 724', name:'Київ — Харків', cat:'EX', min:0, spd:0.058, pax:610, pts:[[0.50,0.24],[0.68,0.34],[0.84,0.27]] },
+      { id:'kf', num:'№ 6012', name:'Київ — Фастів', cat:'EL', min:0, spd:0.042, pax:380, pts:[[0.50,0.24],[0.44,0.31],[0.35,0.44]] },
+      { id:'dh', num:'№ 6508', name:'Дніпро — Харків', cat:'EL', min:0, spd:0.040, pax:320, pts:[[0.74,0.52],[0.79,0.40],[0.84,0.27]] },
+      { id:'ko', num:'№ 105', name:'Київ — Одеса', cat:'EX', min:1, spd:0.055, pax:580, pts:[[0.50,0.24],[0.45,0.54],[0.48,0.80]] },
+      { id:'dz', num:'№ 6504', name:'Дніпро — Запоріжжя', cat:'EL', min:1, spd:0.044, pax:410, pts:[[0.74,0.52],[0.77,0.61],[0.79,0.70]] },
+      { id:'vd', num:'№ 086', name:'Вінниця — Дніпро', cat:'EX', min:1, spd:0.052, pax:490, pts:[[0.35,0.44],[0.55,0.49],[0.74,0.52]] },
+      { id:'ls', num:'№ 6108', name:'Львів — Стрий', cat:'EL', min:1, spd:0.045, pax:290, pts:[[0.14,0.34],[0.13,0.41],[0.12,0.48]] },
+      { id:'kz', num:'№ 6414', name:'Київ — Житомир', cat:'EL', min:1, spd:0.043, pax:340, pts:[[0.50,0.24],[0.44,0.25],[0.38,0.27]] },
+      { id:'kc', num:'№ 6802', name:'Київ — Чернігів', cat:'EL', min:2, spd:0.044, pax:310, pts:[[0.50,0.24],[0.53,0.18],[0.55,0.13]] },
+      { id:'hs', num:'№ 6204', name:'Харків — Суми', cat:'EL', min:2, spd:0.043, pax:260, pts:[[0.84,0.27],[0.79,0.22],[0.74,0.17]] },
+      { id:'kr', num:'№ 043', name:'Київ — Рівне', cat:'EX', min:2, spd:0.056, pax:510, pts:[[0.50,0.24],[0.37,0.25],[0.24,0.24]] },
+      { id:'dk', num:'№ 6402', name:'Дніпро — Кривий Ріг', cat:'EL', min:2, spd:0.045, pax:395, pts:[[0.74,0.52],[0.69,0.58],[0.64,0.63]] },
+      { id:'om', num:'№ 6310', name:'Одеса — Миколаїв', cat:'EL', min:2, spd:0.044, pax:275, pts:[[0.48,0.80],[0.53,0.78],[0.57,0.77]] },
+      { id:'li', num:'№ 6422', name:'Львів — Ів.-Фр.', cat:'EL', min:2, spd:0.042, pax:330, pts:[[0.14,0.34],[0.14,0.46],[0.16,0.56]] },
     ];
-    const stations = [
-      ['Львів',0.14,0.34,0],['Вінниця',0.35,0.44,0],['Київ',0.50,0.24,0],
-      ['Одеса',0.48,0.80,0],['Дніпро',0.74,0.52,0],['Харків',0.84,0.27,0],
-      ['Фастів',0.44,0.31,1],['Полтава',0.68,0.34,1],['Запоріжжя',0.79,0.70,1],
-      ['Житомир',0.38,0.27,1],['Стрий',0.12,0.48,1],['Рівне',0.24,0.24,2],
-      ['Чернігів',0.55,0.13,2],['Суми',0.74,0.17,2],['Кривий Ріг',0.64,0.63,2],
-      ['Миколаїв',0.57,0.77,2],['Ів.-Фр.',0.16,0.56,2]
+    const settlements = [
+      { id:'lviv', name:'Львів', x:0.14, y:0.34, v:false, pop:'720 тис', min:0 },
+      { id:'vinnytsia', name:'Вінниця', x:0.35, y:0.44, v:false, pop:'370 тис', min:0 },
+      { id:'kyiv', name:'Київ', x:0.50, y:0.24, v:false, pop:'2.9 млн', min:0 },
+      { id:'odesa', name:'Одеса', x:0.48, y:0.80, v:false, pop:'1.0 млн', min:0 },
+      { id:'dnipro', name:'Дніпро', x:0.74, y:0.52, v:false, pop:'980 тис', min:0 },
+      { id:'kharkiv', name:'Харків', x:0.84, y:0.27, v:false, pop:'1.4 млн', min:0 },
+      { id:'fastiv', name:'Фастів', x:0.44, y:0.31, v:false, pop:'44 тис', min:1 },
+      { id:'poltava', name:'Полтава', x:0.68, y:0.34, v:false, pop:'280 тис', min:1 },
+      { id:'zp', name:'Запоріжжя', x:0.79, y:0.70, v:false, pop:'710 тис', min:1 },
+      { id:'zhytomyr', name:'Житомир', x:0.38, y:0.27, v:false, pop:'260 тис', min:1 },
+      { id:'stryi', name:'Стрий', x:0.12, y:0.48, v:false, pop:'59 тис', min:1 },
+      { id:'rivne', name:'Рівне', x:0.24, y:0.24, v:false, pop:'245 тис', min:2 },
+      { id:'chernihiv', name:'Чернігів', x:0.55, y:0.13, v:false, pop:'285 тис', min:2 },
+      { id:'sumy', name:'Суми', x:0.74, y:0.17, v:false, pop:'260 тис', min:2 },
+      { id:'kryvyi', name:'Кривий Ріг', x:0.64, y:0.63, v:false, pop:'610 тис', min:2 },
+      { id:'mykolaiv', name:'Миколаїв', x:0.57, y:0.77, v:false, pop:'470 тис', min:2 },
+      { id:'if', name:'Ів.-Франківськ', x:0.16, y:0.56, v:false, pop:'238 тис', min:2 },
+      { id:'krem', name:'Кременчук', x:0.63, y:0.44, v:false, pop:'215 тис', min:2 },
+      { id:'v1', name:'с. Мотовилівка', x:0.46, y:0.28, v:true, pop:'3.4 тис', min:0 },
+      { id:'v2', name:'с. Яготин-Поле', x:0.59, y:0.28, v:true, pop:'2.1 тис', min:0 },
+      { id:'v3', name:'с. Красне', x:0.21, y:0.32, v:true, pop:'4.8 тис', min:0 },
+      { id:'v4', name:'с. Роздори', x:0.78, y:0.43, v:true, pop:'1.8 тис', min:0 },
+      { id:'v5', name:'с. Калинівка', x:0.37, y:0.39, v:true, pop:'3.9 тис', min:1 },
+      { id:'v6', name:'с. Гребінка', x:0.61, y:0.31, v:true, pop:'5.2 тис', min:1 },
+      { id:'v7', name:'с. Бородянка', x:0.43, y:0.21, v:true, pop:'6.2 тис', min:2 },
+      { id:'v8', name:'с. Бахмач-С.', x:0.65, y:0.19, v:true, pop:'2.9 тис', min:2 },
+    ];
+    const infraDefs = [
+      { id:'ikb', name:'Північний міст', kind:'Міст', cityId:'kyiv', x:0.515, y:0.23, min:0 },
+      { id:'idb', name:'Амурський міст', kind:'Міст', cityId:'dnipro', x:0.73, y:0.505, min:0 },
+      { id:'ikh', name:'Харківська ТЕС', kind:'ТЕС', cityId:'kharkiv', x:0.855, y:0.295, min:0 },
+      { id:'ilv', name:'Депо Львів', kind:'Депо', cityId:'lviv', x:0.125, y:0.32, min:0 },
+      { id:'izp', name:'Міст Преображ.', kind:'Міст', cityId:'zp', x:0.785, y:0.685, min:1 },
+      { id:'iod', name:'Термінал Одеса', kind:'Депо', cityId:'odesa', x:0.50, y:0.82, min:1 },
+      { id:'ikr', name:'Крюківський міст', kind:'Міст', cityId:'krem', x:0.635, y:0.43, min:2 },
+    ];
+    const pvoShopDefs = [
+      { id:'ZU', name:'ЗУ-23', cost:75, r:0.145, uav:1.55, jet:1.10, msl:0.18, slow:1, color:'#facc15' },
+      { id:'EW_P', name:'РЕБ-Пост', cost:95, r:0.175, uav:0.90, jet:0.45, msl:0, slow:0.48, color:'#22d3ee' },
+      { id:'IRIS', name:'ЗРК IRIS', cost:145, r:0.195, uav:2.0, jet:1.8, msl:1.45, slow:1, color:'#10b981' },
     ];
     const unitDefs = [
-      { id: 'EW', name: 'РЕБ-Дрезина', desc: 'Глушить БПЛА', cd: 8, dur: 8, r: 0.17, color: '#22d3ee' },
-      { id: 'AA', name: 'МВГ Зеніт', desc: 'Збиває БПЛА/Реакт.', cd: 6.5, dur: 6, r: 0.18, color: '#facc15' },
-      { id: 'ARM', name: 'Бронепоїзд ППО', desc: 'Збиває навіть ракети', cd: 13, dur: 8.5, r: 0.20, color: '#60a5fa' },
-      { id: 'REP', name: 'Ремпотяг', desc: 'Ремонт +14% мережі', cd: 11, dur: 3.5, r: 0.21, color: '#10b981' }
+      { id:'EW', name:'РЕБ-Дрезина', desc:'Глушить БПЛА', cd:8, dur:8, r:0.17, color:'#22d3ee' },
+      { id:'AA', name:'МВГ Зеніт', desc:'Збиває дрони', cd:6.5, dur:6, r:0.18, color:'#facc15' },
+      { id:'ARM', name:'Бронепоїзд ППО', desc:'Перехоплює ракети', cd:13, dur:8.5, r:0.20, color:'#60a5fa' },
+      { id:'REP', name:'Ремпотяг+', desc:'Ремонт +14%', cd:11, dur:3.5, r:0.21, color:'#10b981' }
     ];
     const targetDefs = {
-      UAV: { label: 'БПЛА', speed: 0.056, hp: 1.0, r: 0.062, dmg: 16, color: '#fb923c', pts: 140 },
-      JET: { label: 'Реактивний БПЛА', speed: 0.098, hp: 1.5, r: 0.068, dmg: 22, color: '#f43f5e', pts: 210 },
-      MISSILE: { label: 'Ракета', speed: 0.145, hp: 2.4, r: 0.080, dmg: 30, color: '#ef4444', pts: 310 }
+      UAV: { label:'БПЛА', speed:0.052, hp:1.0, r:0.058, dmg:14, color:'#fb923c', pts:140, coins:18 },
+      JET: { label:'Реактивний БПЛА', speed:0.090, hp:1.5, r:0.065, dmg:20, color:'#f43f5e', pts:210, coins:26 },
+      MISSILE: { label:'Ракета', speed:0.135, hp:2.4, r:0.075, dmg:28, color:'#ef4444', pts:310, coins:40 }
     };
 
-    let state = { paused: true, over: false, trains: [], targets: [], units: [], impacts: [], cooldowns: { EW:0,AA:0,ARM:0,REP:0 }, diffKey: 'EASY', camX: 0.5, camY: 0.48 };
-    let dragging = false, dragMoved = false, lastMouse = { x: 0, y: 0 };
+    let state = { paused:true, over:false, trains:[], targets:[], units:[], pvo:[], repairTrains:[], cities:[], dots:[], infra:[], impacts:[], beams:[], cooldowns:{EW:0,AA:0,ARM:0,REP:0}, diffKey:'EASY', camX:0.5, camY:0.46, coins:120, alertLevel:'CALM' };
+    let dragging = false, dragMoved = false, lastMouse = { x:0, y:0 };
 
     function posOn(pts, t) {
       const s = pts.length - 1;
@@ -275,35 +326,38 @@
     }
 
     function clampCam(x, y, scale) {
-      if (scale <= 1.01) return [0.5, 0.5];
-      const hs = 0.5 / scale;
-      return [Math.max(hs, Math.min(1 - hs, x)), Math.max(hs, Math.min(1 - hs, y))];
+      if (scale <= 1.01) return [0.5, 0.46];
+      const hs = 0.58 / scale;
+      return [Math.max(hs - 0.10, Math.min(1.10 - hs, x)), Math.max(hs - 0.10, Math.min(1.10 - hs, y))];
     }
 
     window.chooseDifficulty = function(key) {
       document.getElementById('diffModal').style.display = 'none';
       const d = DIFFS[key];
       const rank = key === 'EASY' ? 0 : key === 'MEDIUM' ? 1 : 2;
+      const cities = settlements.filter(s => s.min <= rank).map(s => ({ ...s, lights:1, act:1, status:'Активне життя', dmgT:0 }));
+      const dots = [];
+      cities.filter(c => !c.v).forEach((c, idx) => {
+        for (let i=0;i<3;i++) dots.push({ cid:c.id, ang:i*2.1+idx, spd:(1.1+i*0.3)*(i%2?-1:1), r:0.015+(i%2)*0.008, tram:i===0 });
+      });
       state = {
-        diffKey: key, diffRank: rank, diff: d,
-        wave: 1, phase: 'ALERT', breakTimer: 0, remSpawns: d.baseSpawns,
-        spawnTimer: 1.6, score: 0, integrity: 100, saved: 0, hits: 0,
-        paused: false, over: false, armed: null,
-        camX: 0.5, camY: 0.46,
-        cooldowns: { EW: 0, AA: 0, ARM: 0, REP: 0 },
+        diffKey:key, diffRank:rank, diff:d,
+        wave:1, phase:'ALERT', alertLevel:'CALM', breakTimer:0, remSpawns:d.baseSpawns,
+        spawnTimer:1.4, score:0, coins:120, coinAcc:0, integrity:100, saved:0, paxSaved:0, hits:0,
+        paused:false, over:false, armed:null, armedPvo:null, camX:0.5, camY:0.46,
+        cooldowns:{ EW:0, AA:0, ARM:0, REP:0 },
         trains: corridors.filter(c => c.min <= rank).slice(0, d.maxTrains).map((c, idx) => {
           const prog = ((idx * 0.23) + 0.16) % 0.78 + 0.11;
           const [x, y] = posOn(c.pts, prog);
-          return {
-            id: c.id, num: c.num, name: c.name, cat: c.cat, pts: c.pts,
-            prog, dir: idx % 2 === 0 ? 1 : -1, speedFrac: 1, baseSpeed: c.spd,
-            stop: false, damaged: 0, threat: false, x, y
-          };
+          return { id:c.id, num:c.num, name:c.name, cat:c.cat, pts:c.pts, prog, dir:idx%2===0?1:-1, speedFrac:1, baseSpeed:c.spd, pax:c.pax, delay:0, stop:false, damaged:0, threat:false, x, y };
         }),
-        targets: [], units: [], impacts: []
+        cities, dots,
+        infra: infraDefs.filter(i => i.min <= rank).map(i => ({ ...i, hp:100, repT:0 })),
+        pvo:[], repairTrains:[], targets:[], units:[], impacts:[], beams:[]
       };
       document.getElementById('diffSub').textContent = `${d.title} • Мапа ${d.scale}x • ${state.trains.length} поїздів`;
       document.getElementById('centerCamBtn').style.display = d.scale > 1.01 ? 'block' : 'none';
+      document.getElementById('cityPill').style.display = 'none';
       renderLeaderboard();
     };
 
@@ -312,38 +366,48 @@
       let type = 'UAV';
       if (state.wave === 2) type = r < 0.55 ? 'UAV' : 'JET';
       else if (state.wave >= 3) type = r < 0.36 ? 'UAV' : r < 0.72 ? 'JET' : 'MISSILE';
-
       const def = targetDefs[type];
       const edge = Math.random();
-      const sx = edge < 0.5 ? 0.12 + Math.random() * 0.78 : 1.03;
-      const sy = edge < 0.5 ? -0.03 : 0.1 + Math.random() * 0.75;
-      const spd = def.speed * state.diff.spdMult * (1 + (state.wave - 1) * 0.06);
+      const sx = edge < 0.45 ? -0.04 + Math.random() * 1.08 : 1.15;
+      const sy = edge < 0.45 ? -0.14 : -0.02 + Math.random() * 0.96;
+      const spd = def.speed * state.diff.spdMult * (1 + (state.wave - 1) * 0.05);
 
-      const aimsAtTrain = Math.random() < 0.58;
-      let tx, ty, tid = null;
-      if (aimsAtTrain) {
+      const roll = Math.random();
+      let aimKind = roll < 0.46 ? 'TRAIN' : (roll < 0.78 && state.infra.length) ? 'INFRA' : 'TRANSIT';
+      let tx, ty, tid = null, iid = null;
+      if (aimKind === 'TRAIN') {
         const tr = state.trains[Math.floor(Math.random() * state.trains.length)];
         tid = tr.id;
         const lead = Math.max(0.05, Math.min(0.95, tr.prog + tr.dir * tr.baseSpeed * 2.2));
         [tx, ty] = tr.stop ? posOn(tr.pts, Math.max(0.06, Math.min(0.94, tr.prog + tr.dir * 0.1))) : posOn(tr.pts, lead);
+      } else if (aimKind === 'INFRA') {
+        const inf = state.infra[Math.floor(Math.random() * state.infra.length)];
+        iid = inf.id; tx = inf.x; ty = inf.y;
       } else {
-        tx = 0.14 + Math.random() * 0.72;
-        ty = 0.16 + Math.random() * 0.68;
+        tx = 0.14 + Math.random() * 0.72; ty = 0.16 + Math.random() * 0.68;
       }
       const dx = tx - sx, dy = ty - sy, dist = Math.hypot(dx, dy) || 0.1;
-      state.targets.push({ type, def, x: sx, y: sy, vx: dx/dist*spd, vy: dy/dist*spd, tx, ty, tid, aimsAtTrain, hp: def.hp });
+      state.targets.push({ type, def, aimKind, x:sx, y:sy, vx:dx/dist*spd, vy:dy/dist*spd, tx, ty, tid, iid, hp:def.hp, distKm:dist*KM_PER_UNIT });
+    }
+
+    function dispatchRepair(train) {
+      if (state.repairTrains.some(rt => rt.cid === train.id && rt.phase !== 'RET')) return;
+      const startP = train.prog <= 0.5 ? 0 : 1;
+      const [x, y] = posOn(train.pts, startP);
+      state.repairTrains.push({ cid:train.id, pts:train.pts, startP, targetP:train.prog, curP:startP, phase:'GO', workT:4.5, x, y });
     }
 
     function step(dt) {
       if (state.paused || state.over || !state.diff) return;
       for (const k in state.cooldowns) state.cooldowns[k] = Math.max(0, state.cooldowns[k] - dt);
 
-      const wSpd = 1 + (state.wave - 1) * 0.04;
+      const wSpd = 1 + (state.wave - 1) * 0.035;
+      let movingCnt = 0;
       state.trains.forEach(t => {
         const br = t.cat === 'EL' ? 2.2 : 1.55;
-        if (t.damaged > 0) { t.damaged = Math.max(0, t.damaged - dt); t.speedFrac = 0; t.stop = true; }
-        else if (t.stop) t.speedFrac = Math.max(0, t.speedFrac - br * dt);
-        else { t.speedFrac = Math.min(1, t.speedFrac + 0.95 * dt); state.score += 2.2 * state.diff.scoreMult * dt; }
+        if (t.damaged > 0) { t.damaged = Math.max(0, t.damaged - dt); t.speedFrac = 0; t.stop = true; t.delay += 2.2 * dt; }
+        else if (t.stop) { t.speedFrac = Math.max(0, t.speedFrac - br * dt); t.delay += 1.2 * dt; }
+        else { t.speedFrac = Math.min(1, t.speedFrac + 0.95 * dt); state.score += 2.2 * state.diff.scoreMult * dt; movingCnt++; if (t.speedFrac > 0.85) t.delay = Math.max(0, t.delay - 0.18 * dt); }
         t.prog += t.dir * t.baseSpeed * wSpd * t.speedFrac * dt;
         if (t.prog >= 1) { t.prog = 1; t.dir = -1; }
         if (t.prog <= 0) { t.prog = 0; t.dir = 1; }
@@ -351,92 +415,169 @@
         t.threat = false;
       });
 
+      state.coinAcc += (movingCnt * 0.8 + state.cities.filter(c => !c.v && c.dmgT <= 0).length * 0.22) * dt;
+      if (state.coinAcc >= 1) { const add = Math.floor(state.coinAcc); state.coins += add; state.coinAcc -= add; }
+
       if (state.phase === 'ALERT') {
         if (state.remSpawns > 0) {
           state.spawnTimer -= dt;
           if (state.spawnTimer <= 0) {
-            spawnTarget();
-            state.remSpawns--;
-            state.spawnTimer = Math.max(1.0, (2.8 - state.diffRank * 0.4) - (state.wave - 1) * 0.18);
+            spawnTarget(); state.remSpawns--;
+            state.spawnTimer = Math.max(1.0, (2.9 - state.diffRank * 0.4) - (state.wave - 1) * 0.18);
           }
         } else if (state.targets.length === 0) {
-          state.phase = 'BREAK';
-          state.breakTimer = 15.0;
-          state.score += state.wave * 150;
+          state.phase = 'BREAK'; state.breakTimer = 15.0;
+          state.score += state.wave * 150; state.coins += 45 + state.wave * 15;
           state.integrity = Math.min(100, state.integrity + 8);
         }
       } else {
         state.breakTimer -= dt;
         if (state.breakTimer <= 0) {
-          state.wave++;
-          state.phase = 'ALERT';
+          state.wave++; state.phase = 'ALERT';
           state.remSpawns = state.diff.baseSpawns + (state.wave - 1) * 2;
           state.spawnTimer = 1.2;
         }
       }
 
       state.units = state.units.filter(u => (u.rem -= dt) > 0);
+      state.infra.forEach(inf => { if (inf.hp < 100) { inf.repT -= dt; if (inf.repT <= 0) inf.hp = 100; } });
+
       const nextTargets = [];
       for (const tg of state.targets) {
         let slow = 1, drain = 0;
+        for (const p of state.pvo) {
+          if (Math.hypot(p.x - tg.x, p.y - tg.y) <= p.def.r) {
+            if (p.def.slow < 1 && tg.type !== 'MISSILE') slow = Math.min(slow, p.def.slow);
+            const dps = tg.type === 'UAV' ? p.def.uav : tg.type === 'JET' ? p.def.jet : p.def.msl;
+            if (dps > 0) { drain += dps * dt; if (p.def.id !== 'EW_P' && Math.random() < 0.25) state.beams.push({ fx:p.x, fy:p.y, tx:tg.x, ty:tg.y, msl:p.def.id==='IRIS', age:0 }); }
+          }
+        }
         for (const u of state.units) {
           if (Math.hypot(u.x - tg.x, u.y - tg.y) <= u.def.r) {
-            if (u.def.id === 'EW' && tg.type === 'UAV') { drain += 1.05 * dt; slow = 0.45; }
-            if (u.def.id === 'EW' && tg.type === 'JET') { drain += 0.4 * dt; slow = 0.65; }
-            if (u.def.id === 'AA' && tg.type !== 'MISSILE') drain += 1.75 * dt;
-            if (u.def.id === 'ARM') drain += (tg.type === 'MISSILE' ? 1.55 : 2.2) * dt;
+            if (u.def.id === 'EW' && tg.type === 'UAV') { drain += 1.05 * dt; slow = Math.min(slow, 0.45); }
+            if (u.def.id === 'EW' && tg.type === 'JET') { drain += 0.4 * dt; slow = Math.min(slow, 0.65); }
+            if (u.def.id === 'AA' && tg.type !== 'MISSILE') { drain += 1.75 * dt; if (Math.random() < 0.25) state.beams.push({ fx:u.x, fy:u.y, tx:tg.x, ty:tg.y, msl:false, age:0 }); }
+            if (u.def.id === 'ARM') { drain += (tg.type === 'MISSILE' ? 1.55 : 2.2) * dt; if (Math.random() < 0.3) state.beams.push({ fx:u.x, fy:u.y, tx:tg.x, ty:tg.y, msl:tg.type==='MISSILE', age:0 }); }
           }
         }
         tg.hp -= drain;
         if (tg.hp <= 0) {
-          state.score += tg.def.pts * state.diff.scoreMult; state.saved++;
-          state.impacts.push({ x: tg.x, y: tg.y, r: tg.def.r, hit: false, label: 'ЗБИТО!', age: 0 });
+          state.score += tg.def.pts * state.diff.scoreMult; state.coins += tg.def.coins; state.saved++;
+          state.impacts.push({ x:tg.x, y:tg.y, r:tg.def.r, hit:false, label:`ЗБИТО! +${tg.def.coins}🪙`, age:0 });
           continue;
         }
         tg.x += tg.vx * slow * dt; tg.y += tg.vy * slow * dt;
         if (Math.hypot(tg.tx - tg.x, tg.ty - tg.y) <= 0.018) {
           const hitTrains = state.trains.filter(t => Math.hypot(t.x - tg.tx, t.y - tg.ty) <= tg.def.r);
+          const hitInf = state.infra.find(i => Math.hypot(i.x - tg.tx, i.y - tg.ty) <= tg.def.r * 1.1);
           if (hitTrains.length) {
             state.hits++; state.integrity = Math.max(0, state.integrity - tg.def.dmg);
-            hitTrains.forEach(t => { t.damaged = 7; t.stop = true; t.speedFrac = 0; });
-            state.impacts.push({ x: tg.tx, y: tg.ty, r: tg.def.r * 1.3, hit: true, label: 'ПРИЛІТ!', age: 0 });
-          } else if (tg.aimsAtTrain) {
-            state.saved++; state.score += tg.def.pts * state.diff.scoreMult;
-            state.impacts.push({ x: tg.tx, y: tg.ty, r: tg.def.r, hit: false, label: 'ВРЯТОВАНО!', age: 0 });
+            hitTrains.forEach(t => { t.damaged = 10; t.stop = true; t.speedFrac = 0; dispatchRepair(t); });
+            state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 1.3, hit:true, label:'ПРИЛІТ! РЕМПОТЯГ', age:0 });
+          } else if (hitInf) {
+            state.hits++; state.integrity = Math.max(0, state.integrity - Math.max(6, Math.floor(tg.def.dmg/2)));
+            hitInf.hp = Math.max(0, hitInf.hp - tg.def.dmg * 2); hitInf.repT = 12;
+            const c = state.cities.find(x => x.id === hitInf.cityId); if (c) c.dmgT = 8.5;
+            state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 1.2, hit:true, label:`УДАР: ${hitInf.kind.toUpperCase()}`, age:0 });
+          } else if (tg.aimKind === 'TRAIN') {
+            const tr = state.trains.find(t => t.id === tg.tid);
+            if (tr && tr.stop) { state.saved++; state.paxSaved += tr.pax; state.coins += tg.def.coins + 8; state.score += tg.def.pts * state.diff.scoreMult; state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r, hit:false, label:`ВРЯТОВАНО! +${tg.def.coins+8}🪙`, age:0 }); }
+            else state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 0.8, hit:false, label:'МИМО', age:0 });
           } else {
-            state.impacts.push({ x: tg.tx, y: tg.ty, r: tg.def.r * 0.7, hit: false, label: 'ПРОЛІТ', age: 0 });
+            state.impacts.push({ x:tg.tx, y:tg.ty, r:tg.def.r * 0.7, hit:false, label:'ПРОЛІТ', age:0 });
           }
           continue;
         }
-        state.trains.forEach(t => {
-          if ((tg.aimsAtTrain && tg.tid === t.id) || Math.hypot(t.x - tg.tx, t.y - tg.ty) <= tg.def.r * 1.45) t.threat = true;
-        });
+        let minD = 999;
+        state.trains.forEach(t => { minD = Math.min(minD, Math.hypot(t.x - tg.x, t.y - tg.y)); if ((tg.aimKind==='TRAIN' && tg.tid===t.id) || Math.hypot(t.x - tg.tx, t.y - tg.ty) <= tg.def.r * 1.45) t.threat = true; });
+        state.cities.forEach(c => { minD = Math.min(minD, Math.hypot(c.x - tg.x, c.y - tg.y)); });
+        tg.distKm = minD * KM_PER_UNIT;
         nextTargets.push(tg);
       }
       state.targets = nextTargets;
+
+      // Auto repair trains
+      const nextRep = [];
+      for (const rt of state.repairTrains) {
+        if (rt.phase === 'GO') {
+          const d = rt.targetP - rt.curP;
+          if (Math.abs(d) <= 0.14 * dt + 0.01) { rt.curP = rt.targetP; rt.phase = 'WORK'; }
+          else { rt.curP += Math.sign(d) * 0.14 * dt; }
+          [rt.x, rt.y] = posOn(rt.pts, rt.curP); nextRep.push(rt);
+        } else if (rt.phase === 'WORK') {
+          rt.workT -= dt;
+          if (rt.workT <= 0) {
+            state.integrity = Math.min(100, state.integrity + 6);
+            const tr = state.trains.find(t => t.id === rt.cid); if (tr) tr.damaged = 0;
+            state.impacts.push({ x:rt.x, y:rt.y, r:0.08, hit:false, label:'КОЛІЯ ВІДНОВЛЕНА +6%', age:0 });
+            rt.phase = 'RET';
+          }
+          nextRep.push(rt);
+        } else {
+          const d = rt.startP - rt.curP;
+          if (Math.abs(d) > 0.16 * dt + 0.01) {
+            rt.curP += Math.sign(d) * 0.16 * dt; [rt.x, rt.y] = posOn(rt.pts, rt.curP); nextRep.push(rt);
+          }
+        }
+      }
+      state.repairTrains = nextRep;
+
+      // 70 km Yellow/Red Alert
+      const hasMsl70 = state.targets.some(t => t.type === 'MISSILE' && t.distKm <= 70);
+      const hasUav70 = state.targets.some(t => t.type !== 'MISSILE' && t.distKm <= 70);
+      state.alertLevel = hasMsl70 ? 'RED' : hasUav70 ? 'YELLOW' : state.targets.length ? 'EARLY' : 'CALM';
+
+      state.cities.forEach(c => {
+        if (c.dmgT > 0) c.dmgT = Math.max(0, c.dmgT - dt);
+        if (c.dmgT > 0) { c.lights = 0.45; c.act = 0.35; c.status = 'Аварійний режим • Ремонт'; }
+        else if (state.alertLevel === 'RED') { c.lights = 0.55; c.act = 0.2; c.status = 'Червона тривога • Укриття'; }
+        else if (state.alertLevel === 'YELLOW') { c.lights = 0.82; c.act = 0.65; c.status = 'Жовта тривога • Рух обережний'; }
+        else { c.lights = 1; c.act = 1; c.status = c.v ? 'Спокійне життя села' : 'Активне життя • Трамваї'; }
+      });
+      state.dots.forEach(d => {
+        const c = state.cities.find(x => x.id === d.cid);
+        d.ang += d.spd * (c ? c.act : 1) * dt;
+      });
+
       state.impacts = state.impacts.filter(i => (i.age += dt) < 1.3);
+      state.beams = state.beams.filter(b => (b.age += dt) < 0.25);
 
       if (state.integrity <= 0 && !state.over) {
         state.over = true;
-        saveScore(Math.floor(state.score), state.wave, state.saved);
+        saveScore(Math.floor(state.score), state.wave, state.paxSaved);
       }
     }
 
     function draw() {
       const W = canvas.width, H = canvas.height;
-      const scale = state.diff ? state.diff.scale : 1;
-      const toPx = (nx, ny) => [((nx - state.camX) * scale + 0.5) * W, ((ny - state.camY) * scale + 0.5) * H];
+      const vs = (state.diff ? state.diff.scale : 1) / BASE_SPAN;
+      const toPx = (nx, ny) => [((nx - state.camX) * vs + 0.5) * W, ((ny - state.camY) * vs + 0.5) * H];
 
       ctx.fillStyle = '#0c1628'; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(34,211,238,0.08)'; ctx.lineWidth = 1;
-      const gs = Math.round(8 * scale);
-      for (let i=1;i<gs;i++){
-        const [vx] = toPx(i/gs, 0); const [, hy] = toPx(0, i/gs);
+      ctx.strokeStyle = 'rgba(34,211,238,0.06)'; ctx.lineWidth = 1;
+      for (let i=-1;i<=11;i++){
+        const [vx] = toPx(i/10, 0); const [, hy] = toPx(0, i/10);
         ctx.beginPath();ctx.moveTo(vx,0);ctx.lineTo(vx,H);ctx.stroke();
         ctx.beginPath();ctx.moveTo(0,hy);ctx.lineTo(W,hy);ctx.stroke();
       }
-
       if (!state.diff) return;
+
+      // 100km & 70km rings
+      const [rcx, rcy] = toPx(0.5, 0.46);
+      const baseR = Math.min(W, H) * 0.46 * vs;
+      ctx.setLineDash([10, 8]);
+      ctx.strokeStyle = 'rgba(34,211,238,0.20)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(rcx, rcy, baseR * 1.15, 0, Math.PI*2); ctx.stroke();
+      ctx.strokeStyle = state.alertLevel === 'RED' ? 'rgba(239,68,68,0.5)' : state.alertLevel === 'YELLOW' ? 'rgba(250,204,21,0.5)' : 'rgba(250,204,21,0.18)';
+      ctx.beginPath(); ctx.arc(rcx, rcy, baseR * 0.92, 0, Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Border & Dnipro
+      ctx.beginPath(); border.forEach((p,i) => { const [px,py]=toPx(p[0],p[1]); i?ctx.lineTo(px,py):ctx.moveTo(px,py); }); ctx.closePath();
+      ctx.fillStyle = 'rgba(59,130,246,0.06)'; ctx.fill(); ctx.strokeStyle = 'rgba(34,211,238,0.25)'; ctx.stroke();
+      ctx.beginPath(); dnipro.forEach((p,i) => { const [px,py]=toPx(p[0],p[1]); i?ctx.lineTo(px,py):ctx.moveTo(px,py); });
+      ctx.strokeStyle = 'rgba(59,130,246,0.32)'; ctx.lineWidth = 6; ctx.stroke();
+
       corridors.filter(c => c.min <= state.diffRank).forEach(c => {
         ctx.beginPath();
         c.pts.forEach((p, idx) => { const [px, py] = toPx(p[0], p[1]); idx ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
@@ -445,17 +586,56 @@
         ctx.stroke();
       });
 
-      stations.filter(s => s[3] <= state.diffRank).forEach(([name, x, y]) => {
-        const [px, py] = toPx(x, y);
-        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI*2); ctx.fill();
-        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
-        ctx.fillText(name, px, py + 17);
+      state.cities.forEach(c => {
+        const [px, py] = toPx(c.x, c.y);
+        if (c.v) {
+          ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(c.name, px, py + 12);
+        } else {
+          ctx.fillStyle = c.dmgT > 0 ? 'rgba(239,68,68,0.2)' : `rgba(250,204,21,${0.14*c.lights})`;
+          ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = '#f1f5f9'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center'; ctx.fillText(c.name, px, py + 18);
+        }
+      });
+
+      state.dots.forEach(d => {
+        const c = state.cities.find(x => x.id === d.cid); if (!c) return;
+        const [px, py] = toPx(c.x + Math.cos(d.ang)*d.r, c.y + Math.sin(d.ang)*d.r*0.8);
+        ctx.fillStyle = d.tram ? '#22d3ee' : '#facc15';
+        ctx.beginPath(); ctx.arc(px, py, d.tram ? 2.5 : 1.8, 0, Math.PI*2); ctx.fill();
+      });
+
+      state.infra.forEach(inf => {
+        const [px, py] = toPx(inf.x, inf.y);
+        ctx.strokeStyle = inf.hp < 100 ? '#ef4444' : '#22d3ee'; ctx.lineWidth = 2;
+        ctx.strokeRect(px - 5, py - 5, 10, 10);
+      });
+
+      state.pvo.forEach(p => {
+        const [px, py] = toPx(p.x, p.y);
+        ctx.strokeStyle = p.def.color; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(px, py, p.def.r*Math.min(W,H)*vs, 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = p.def.color; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI*2); ctx.fill();
       });
 
       state.units.forEach(u => {
         const [px, py] = toPx(u.x, u.y);
-        ctx.strokeStyle = u.def.color; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(px, py, u.def.r*Math.min(W,H)*scale, 0, Math.PI*2); ctx.stroke();
+        ctx.setLineDash([6,4]); ctx.strokeStyle = u.def.color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(px, py, u.def.r*Math.min(W,H)*vs, 0, Math.PI*2); ctx.stroke();
+        ctx.setLineDash([]);
+      });
+
+      state.beams.forEach(b => {
+        const [fx, fy] = toPx(b.fx, b.fy), [tx, ty] = toPx(b.tx, b.ty);
+        ctx.strokeStyle = b.msl ? '#22d3ee' : '#facc15'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
+      });
+
+      state.repairTrains.forEach(rt => {
+        const [px, py] = toPx(rt.x, rt.y);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(px-10, py-5, 20, 10);
+        ctx.fillStyle = '#10b981'; ctx.fillRect(px-4, py-5, 8, 10);
       });
 
       state.trains.forEach(t => {
@@ -467,21 +647,21 @@
       });
 
       state.targets.forEach(tg => {
-        const [px, py] = toPx(tg.x, tg.y);
-        const [tx, ty] = toPx(tg.tx, tg.ty);
-        ctx.setLineDash([5, 5]); ctx.strokeStyle = tg.def.color; ctx.globalAlpha = tg.aimsAtTrain ? 0.75 : 0.3; ctx.lineWidth = 1.5;
+        const [px, py] = toPx(tg.x, tg.y), [tx, ty] = toPx(tg.tx, tg.ty);
+        ctx.setLineDash([5, 5]); ctx.strokeStyle = tg.def.color; ctx.globalAlpha = tg.aimKind !== 'TRANSIT' ? 0.65 : 0.25; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke();
-        if (tg.aimsAtTrain) { ctx.beginPath(); ctx.arc(tx, ty, tg.def.r*Math.min(W,H)*scale, 0, Math.PI*2); ctx.stroke(); }
+        if (tg.aimKind !== 'TRANSIT') { ctx.beginPath(); ctx.arc(tx, ty, tg.def.r*Math.min(W,H)*vs, 0, Math.PI*2); ctx.stroke(); }
         ctx.setLineDash([]); ctx.globalAlpha = 1;
-        ctx.fillStyle = tg.def.color; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = tg.def.color; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI*2); ctx.fill();
+        if (tg.distKm > 70) { ctx.font = '10px monospace'; ctx.textAlign = 'center'; ctx.fillText(`${Math.round(tg.distKm)}км`, px, py + 15); }
       });
 
       state.impacts.forEach(imp => {
         const [px, py] = toPx(imp.x, imp.y);
         const a = 1 - imp.age / 1.3;
         ctx.strokeStyle = imp.hit ? `rgba(239,68,68,${a})` : `rgba(16,185,129,${a})`;
-        ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, imp.r*Math.min(W,H)*scale*(0.5+imp.age), 0, Math.PI*2); ctx.stroke();
-        ctx.fillStyle = imp.hit ? '#ef4444' : '#10b981'; ctx.font = 'bold 13px monospace'; ctx.textAlign = 'center';
+        ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, imp.r*Math.min(W,H)*vs*(0.5+imp.age), 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = imp.hit ? '#ef4444' : '#10b981'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
         ctx.fillText(imp.label, px, py - 14);
       });
 
@@ -489,22 +669,21 @@
         ctx.fillStyle = 'rgba(7,14,26,0.85)'; ctx.fillRect(0, 0, W, H);
         ctx.fillStyle = '#ef4444'; ctx.font = 'bold 34px monospace'; ctx.textAlign = 'center';
         ctx.fillText('ЗМІНУ ЗАВЕРШЕНО', W/2, H/2 - 15);
-        ctx.fillStyle = '#facc15'; ctx.font = 'bold 20px monospace';
-        ctx.fillText(`РАХУНОК: ${Math.floor(state.score)} • ХВИЛЯ ${state.wave}`, W/2, H/2 + 24);
+        ctx.fillStyle = '#facc15'; ctx.font = 'bold 18px monospace';
+        ctx.fillText(`РАХУНОК: ${Math.floor(state.score)} • ВРЯТОВАНО ПАСАЖИРІВ: ${state.paxSaved}`, W/2, H/2 + 24);
       }
     }
 
     function updateUi() {
       if (!state.diff) return;
       const wb = document.getElementById('waveBadge');
-      if (state.phase === 'BREAK') {
-        wb.className = 'badge calm';
-        wb.textContent = `ВІДБІЙ • ${Math.ceil(state.breakTimer)}с`;
-      } else {
-        wb.className = 'badge alert';
-        wb.textContent = `ТРИВОГА • ХВ. ${state.wave}`;
-      }
-      document.getElementById('scoreEl').textContent = Math.floor(state.score);
+      if (state.phase === 'BREAK') { wb.className = 'badge calm'; wb.textContent = `ВІДБІЙ ${Math.ceil(state.breakTimer)}с`; }
+      else if (state.alertLevel === 'RED') { wb.className = 'badge red'; wb.textContent = `ЧЕРВОНА ≤70км • ХВ.${state.wave}`; }
+      else if (state.alertLevel === 'YELLOW') { wb.className = 'badge yellow'; wb.textContent = `ЖОВТА ≤70км • ХВ.${state.wave}`; }
+      else if (state.alertLevel === 'EARLY') { wb.className = 'badge cyan'; wb.textContent = `РАДАР +100км • ХВ.${state.wave}`; }
+      else { wb.className = 'badge calm'; wb.textContent = `ХВ.${state.wave} • ТИХО`; }
+
+      document.getElementById('scoreEl').textContent = `${Math.floor(state.score)} • ${state.coins} 🪙`;
       document.getElementById('intText').textContent = `МЕРЕЖА ${state.integrity}%`;
       const bar = document.getElementById('intBar');
       bar.style.width = `${state.integrity}%`;
@@ -523,7 +702,7 @@
               <span class="cat-tag ${t.cat === 'EL' ? 'el' : 'ex'}">${t.cat === 'EL' ? 'ЕЛЕКТР' : 'ЕКСПР'}</span>
               ${t.num} ${t.name}
             </span>
-            <span class="train-sub">${t.damaged > 0 ? 'ПРИЛІТ! РЕМОНТ' : t.stop ? 'СТОП' : 'РУХ ' + Math.round(t.speedFrac*(t.cat==='EL'?85:140)) + ' км/год'}</span>
+            <span class="train-sub">${t.damaged > 0 ? 'РЕМОНТ' : t.stop ? 'СТОП' : Math.round(t.speedFrac*(t.cat==='EL'?85:140))+' км/год'} • 👥${t.pax} • ${Math.floor(t.delay)>0 ? '+'+Math.floor(t.delay)+' хв' : 'Вчасно'}</span>
           </div>
           <button class="${t.stop ? 'go' : 'stop'}" onclick="event.stopPropagation();toggleTrain('${t.id}')" ${t.damaged > 0 ? 'disabled' : ''}>
             ${t.damaged > 0 ? 'РЕМОНТ' : t.stop ? 'РУХ' : 'СТОП'}
@@ -531,24 +710,26 @@
         </div>
       `).join('');
 
+      document.getElementById('pvoShop').innerHTML = pvoShopDefs.map(p => `
+        <button class="unit-btn ${state.armedPvo === p.id ? 'armed' : ''}" onclick="armPvo('${p.id}')" ${state.coins < p.cost ? 'disabled' : ''}>
+          <span style="color:${p.color};font-size:11px;">${p.name}</span>
+          <span style="font-size:10px;color:#facc15;">${state.armedPvo === p.id ? 'НА МАПУ' : p.cost + ' 🪙'}</span>
+        </button>
+      `).join('');
+
       document.getElementById('units').innerHTML = unitDefs.map(u => {
         const cd = state.cooldowns[u.id];
         return `<button class="unit-btn ${state.armed === u.id ? 'armed' : ''}" onclick="armUnit('${u.id}')" ${cd > 0 ? 'disabled' : ''}>
-          <span style="color:${u.color};font-size:12px;">${u.name}</span>
+          <span style="color:${u.color};font-size:11px;">${u.name}</span>
           <span style="font-size:10px;color:#94a3b8;">${cd > 0 ? Math.ceil(cd) + 'с' : u.desc}</span>
         </button>`;
       }).join('');
     }
 
-    window.focusTrain = id => {
-      const tr = state.trains.find(t => t.id === id);
-      if (tr && state.diff) [state.camX, state.camY] = clampCam(tr.x, tr.y, state.diff.scale);
-    };
-    window.toggleTrain = id => {
-      const tr = state.trains.find(t => t.id === id);
-      if (tr && tr.damaged <= 0) tr.stop = !tr.stop;
-    };
-    window.armUnit = id => { state.armed = state.armed === id ? null : id; };
+    window.focusTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && state.diff) [state.camX, state.camY] = clampCam(tr.x, tr.y, state.diff.scale); };
+    window.toggleTrain = id => { const tr = state.trains.find(t => t.id === id); if (tr && tr.damaged <= 0) tr.stop = !tr.stop; };
+    window.armUnit = id => { state.armedPvo = null; state.armed = state.armed === id ? null : id; };
+    window.armPvo = id => { state.armed = null; state.armedPvo = state.armedPvo === id ? null : id; };
 
     canvas.addEventListener('mousedown', e => { dragging = true; dragMoved = false; lastMouse = { x: e.clientX, y: e.clientY }; });
     window.addEventListener('mousemove', e => {
@@ -557,16 +738,26 @@
       if (Math.hypot(dx, dy) > 3) dragMoved = true;
       lastMouse = { x: e.clientX, y: e.clientY };
       const rect = canvas.getBoundingClientRect();
-      [state.camX, state.camY] = clampCam(state.camX - dx/(rect.width*state.diff.scale), state.camY - dy/(rect.height*state.diff.scale), state.diff.scale);
+      const vs = state.diff.scale / BASE_SPAN;
+      [state.camX, state.camY] = clampCam(state.camX - dx/(rect.width*vs), state.camY - dy/(rect.height*vs), state.diff.scale);
     });
     window.addEventListener('mouseup', () => { dragging = false; });
 
     canvas.addEventListener('click', e => {
       if (dragMoved || !state.diff) return;
       const rect = canvas.getBoundingClientRect();
-      const x = ((e.clientX - rect.left) / rect.width - 0.5) / state.diff.scale + state.camX;
-      const y = ((e.clientY - rect.top) / rect.height - 0.5) / state.diff.scale + state.camY;
-      if (state.armed) {
+      const vs = state.diff.scale / BASE_SPAN;
+      const x = ((e.clientX - rect.left) / rect.width - 0.5) / vs + state.camX;
+      const y = ((e.clientY - rect.top) / rect.height - 0.5) / vs + state.camY;
+      if (state.armedPvo) {
+        const def = pvoShopDefs.find(p => p.id === state.armedPvo);
+        if (def && state.coins >= def.cost) {
+          state.coins -= def.cost;
+          state.pvo.push({ def, x, y });
+          state.impacts.push({ x, y, r:def.r*0.5, hit:false, label:'ППО ПОСТАВЛЕНО', age:0 });
+        }
+        state.armedPvo = null;
+      } else if (state.armed) {
         const def = unitDefs.find(u => u.id === state.armed);
         state.units.push({ def, x, y, rem: def.dur });
         state.cooldowns[def.id] = def.cd;
@@ -576,8 +767,14 @@
         }
         state.armed = null;
       } else {
-        const near = state.trains.find(t => Math.hypot(t.x - x, t.y - y) < 0.08 / state.diff.scale + 0.02);
-        if (near && near.damaged <= 0) near.stop = !near.stop;
+        const nearT = state.trains.find(t => Math.hypot(t.x - x, t.y - y) < 0.08 / state.diff.scale + 0.02);
+        if (nearT && nearT.damaged <= 0) { nearT.stop = !nearT.stop; return; }
+        const nearC = state.cities.find(c => Math.hypot(c.x - x, c.y - y) < 0.07);
+        const pill = document.getElementById('cityPill');
+        if (nearC) {
+          pill.style.display = 'flex';
+          pill.innerHTML = `<div><b style="color:var(--gold)">${nearC.name} (${nearC.pop})</b><br><span style="color:var(--muted)">${nearC.status}</span></div>`;
+        } else pill.style.display = 'none';
       }
     });
 
@@ -586,9 +783,9 @@
     document.getElementById('pauseBtn').onclick = () => { state.paused = !state.paused; };
     document.getElementById('restartBtn').onclick = () => { document.getElementById('diffModal').style.display = 'flex'; };
 
-    function saveScore(score, wave, saved) {
+    function saveScore(score, wave, pax) {
       const list = JSON.parse(localStorage.getItem('uz_monitor_lb') || '[]');
-      list.push({ score, wave, saved, diff: state.diff.title });
+      list.push({ score, wave, pax, diff: state.diff.title });
       list.sort((a,b) => b.score - a.score);
       localStorage.setItem('uz_monitor_lb', JSON.stringify(list.slice(0, 5)));
       renderLeaderboard();

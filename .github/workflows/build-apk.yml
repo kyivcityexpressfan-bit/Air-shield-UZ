@@ -32,6 +32,7 @@ jobs:
       - name: Prepare Android SDK and licenses
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "Using Android SDK: $SDK_DIR"
           SDKMANAGER=""
           if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
@@ -43,8 +44,9 @@ jobs:
             set +o pipefail
             yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
             set -o pipefail
-            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platforms;android-36.1" "build-tools;36.0.0" || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || true
           fi
+          ls -la "$SDK_DIR/platforms" || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -53,20 +55,20 @@ jobs:
 
       - name: Prepare debug signing keystore
         run: |
-          if [ ! -f "debug.keystore" ]; then
-            if [ -s "debug.keystore.base64" ]; then
-              base64 -di debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          if [ ! -f "debug.keystore" ] && [ -s "debug.keystore.base64" ]; then
+            base64 -di debug.keystore.base64 > debug.keystore || rm -f debug.keystore
+          fi
+          if [ ! -f "debug.keystore" ] || ! keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Build APK
@@ -96,6 +98,8 @@ jobs:
           set -e
 
           if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "=== BUILD FAILED (exit $BUILD_STATUS) ==="
+            tail -n 120 build-apk.log
             {
               echo "### Gradle Build Failed (exit $BUILD_STATUS)"
               echo '```'
@@ -144,7 +148,7 @@ jobs:
           tag_name: latest-apk
           name: "Залізничний Дозор — APK"
           body: |
-            Автоматична збірка Android-застосунку **Залізничний Дозор**.
+            Автоматична збірка Android-застосунку **Залізничний Дозор** (без авторизації).
 
             Завантажте файл `ZaliznychnyiDozor.apk` зі списку файлів нижче (Assets) та встановіть його на Android-пристрій.
           files: dist-apk/*.apk

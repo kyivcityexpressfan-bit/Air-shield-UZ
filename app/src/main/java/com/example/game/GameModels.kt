@@ -14,7 +14,7 @@ enum class DifficultyLevel(
 ) {
     EASY(
         title = "Легкий",
-        subtitle = "Звичайна мапа • 4 поїзди",
+        subtitle = "Звичайна мапа • 4 поїзди + міста й села",
         mapScale = 1.0f,
         maxTrains = 4,
         targetSpeedMultiplier = 0.85f,
@@ -30,7 +30,7 @@ enum class DifficultyLevel(
     ),
     HARD(
         title = "Складний",
-        subtitle = "Величезна мапа • 15 поїздів по всій Україні",
+        subtitle = "Величезна мапа • 15 поїздів, усі міста й мости",
         mapScale = 2.3f,
         maxTrains = 15,
         targetSpeedMultiplier = 1.15f,
@@ -48,13 +48,61 @@ enum class WavePhase {
     BREAK,
 }
 
-data class StationNode(
+enum class AlertLevel(val label: String) {
+    CALM("СПОКІЙНО"),
+    EARLY_WARNING("ВИЯВЛЕННЯ >70 км"),
+    YELLOW_DRONE("ЖОВТА ТРИВОГА • БПЛА ≤70 км"),
+    RED_MISSILE("ЧЕРВОНА ТРИВОГА • РАКЕТА ≤70 км"),
+}
+
+data class SettlementNode(
     val id: String,
     val name: String,
     val x: Float,
     val y: Float,
+    val isVillage: Boolean,
+    val populationLabel: String,
     val minDifficulty: DifficultyLevel = DifficultyLevel.EASY,
 )
+
+data class CityLifeState(
+    val settlement: SettlementNode,
+    val lightsLevel: Float = 1f,
+    val activityLevel: Float = 1f,
+    val statusText: String = "Жвавий рух • Місто живе",
+    val damagedTimerSec: Float = 0f,
+)
+
+data class CityTrafficDot(
+    val cityId: String,
+    val angleRad: Float,
+    val angularSpeed: Float,
+    val orbitRadius: Float,
+    val isTram: Boolean,
+)
+
+enum class InfraKind(val title: String) {
+    BRIDGE("Міст"),
+    POWER_PLANT("ТЕС"),
+    DEPOT("Депо"),
+    SUBSTATION("Підстанція"),
+}
+
+data class InfrastructureObject(
+    val id: String,
+    val name: String,
+    val kind: InfraKind,
+    val cityId: String,
+    val x: Float,
+    val y: Float,
+    val hp: Int = 100,
+    val maxHp: Int = 100,
+    val repairTimerSec: Float = 0f,
+    val minDifficulty: DifficultyLevel = DifficultyLevel.EASY,
+) {
+    val isDamaged: Boolean get() = hp < maxHp
+    val isOffline: Boolean get() = hp <= 0
+}
 
 data class RailwayCorridor(
     val id: String,
@@ -64,6 +112,7 @@ data class RailwayCorridor(
     val points: List<Offset>,
     val minDifficulty: DifficultyLevel,
     val baseCruiseSpeed: Float,
+    val basePassengers: Int,
 ) {
     fun positionAt(progress: Float): Offset {
         if (points.size < 2) return points.firstOrNull() ?: Offset.Zero
@@ -109,6 +158,8 @@ data class TrainState(
     val direction: Int,
     val speedFraction: Float,
     val maxCruiseSpeed: Float,
+    val passengerCount: Int,
+    val delayMinutes: Float = 0f,
     val commandedStop: Boolean,
     val status: TrainStatus,
     val damagedTimerSec: Float = 0f,
@@ -127,7 +178,29 @@ data class TrainState(
                 (speedFraction * topKmh).toInt()
             }
         }
+
+    val delayMinutesRounded: Int get() = delayMinutes.toInt().coerceAtLeast(0)
 }
+
+enum class RepairTrainPhase {
+    DISPATCHING,
+    WORKING,
+    RETURNING,
+}
+
+data class AutoRepairTrain(
+    val id: Long,
+    val corridorId: String,
+    val startProgress: Float,
+    val targetProgress: Float,
+    val currentProgress: Float,
+    val phase: RepairTrainPhase,
+    val workRemainingSec: Float,
+    val x: Float,
+    val y: Float,
+    val angleRad: Float,
+    val targetTrainId: String? = null,
+)
 
 enum class TargetType(
     val title: String,
@@ -137,53 +210,119 @@ enum class TargetType(
     val damage: Int,
     val rewardSave: Int,
     val rewardIntercept: Int,
+    val coinReward: Int,
 ) {
     SHAHED_UAV(
         title = "БПЛА",
-        baseSpeed = 0.056f,
+        baseSpeed = 0.052f,
         maxHp = 1.0f,
-        blastRadius = 0.062f,
-        damage = 16,
+        blastRadius = 0.058f,
+        damage = 14,
         rewardSave = 120,
         rewardIntercept = 160,
+        coinReward = 18,
     ),
     JET_UAV(
         title = "Реактивний БПЛА",
-        baseSpeed = 0.098f,
+        baseSpeed = 0.090f,
         maxHp = 1.5f,
-        blastRadius = 0.068f,
-        damage = 22,
+        blastRadius = 0.065f,
+        damage = 20,
         rewardSave = 180,
         rewardIntercept = 240,
+        coinReward = 26,
     ),
     MISSILE(
         title = "Ракета",
-        baseSpeed = 0.145f,
+        baseSpeed = 0.135f,
         maxHp = 2.4f,
-        blastRadius = 0.080f,
-        damage = 30,
+        blastRadius = 0.075f,
+        damage = 28,
         rewardSave = 260,
         rewardIntercept = 360,
+        coinReward = 40,
     ),
+}
+
+enum class TargetAimKind {
+    TRAIN,
+    INFRASTRUCTURE,
+    TRANSIT,
 }
 
 data class AerialTarget(
     val id: Long,
     val type: TargetType,
+    val aimKind: TargetAimKind,
     val x: Float,
     val y: Float,
     val vx: Float,
     val vy: Float,
     val targetX: Float,
     val targetY: Float,
-    val targetTrainId: String?,
-    val isAimedAtTrain: Boolean,
+    val targetTrainId: String? = null,
+    val targetInfraId: String? = null,
+    val distanceKm: Float = 120f,
     val hp: Float,
     val maxHp: Float,
     val jammedSlowFactor: Float = 1f,
 ) {
+    val isAimedAtTrain: Boolean get() = aimKind == TargetAimKind.TRAIN
+    val isAimedAtInfra: Boolean get() = aimKind == TargetAimKind.INFRASTRUCTURE
     fun distanceToTarget(): Float = hypot(targetX - x, targetY - y)
 }
+
+enum class PvoDefenseType(
+    val shortName: String,
+    val fullName: String,
+    val description: String,
+    val costCoins: Int,
+    val radius: Float,
+    val dpsShahed: Float,
+    val dpsJet: Float,
+    val dpsMissile: Float,
+    val slowFactor: Float = 1f,
+) {
+    ZUSHKA_AA(
+        shortName = "ЗУ-23",
+        fullName = "Зенітка ЗУ-23 «Зушка»",
+        description = "Стоїть постійно. Збиває прості та реактивні БПЛА біля колій і мостів.",
+        costCoins = 75,
+        radius = 0.145f,
+        dpsShahed = 1.55f,
+        dpsJet = 1.10f,
+        dpsMissile = 0.18f,
+    ),
+    POKROVA_EW(
+        shortName = "РЕБ-Пост",
+        fullName = "Комплекс РЕБ «Покрова»",
+        description = "Стоїть постійно. Глушить та сповільнює БПЛА у широкому радіусі.",
+        costCoins = 95,
+        radius = 0.175f,
+        dpsShahed = 0.90f,
+        dpsJet = 0.45f,
+        dpsMissile = 0f,
+        slowFactor = 0.48f,
+    ),
+    IRIS_SAM(
+        shortName = "ЗРК IRIS",
+        fullName = "Комплекс ППО «IRIS-T»",
+        description = "Стоїть постійно. Перехоплює ракети, реактивні та прості БПЛА на підльоті.",
+        costCoins = 145,
+        radius = 0.195f,
+        dpsShahed = 2.0f,
+        dpsJet = 1.8f,
+        dpsMissile = 1.45f,
+    ),
+}
+
+data class PlacedPvo(
+    val id: Long,
+    val type: PvoDefenseType,
+    val x: Float,
+    val y: Float,
+    val kills: Int = 0,
+)
 
 enum class SpecialUnitType(
     val shortName: String,
@@ -196,7 +335,7 @@ enum class SpecialUnitType(
     EW_RAILCAR(
         shortName = "РЕБ-Дрезина",
         fullName = "РЕБ-Дрезина «Щит»",
-        description = "Глушить прості БПЛА та сповільнює реактивні БПЛА у радіусі дії.",
+        description = "Тимчасове посилення: глушить БПЛА вздовж колії.",
         cooldownSec = 8.0f,
         durationSec = 8.0f,
         radius = 0.17f,
@@ -204,7 +343,7 @@ enum class SpecialUnitType(
     MOBILE_AA(
         shortName = "МВГ Зеніт",
         fullName = "Мобільна вогнева група «Зеніт»",
-        description = "Швидко перехоплює прості та реактивні БПЛА вогнем зенітної турелі.",
+        description = "Миттєво перекриває небезпечний сектор вогнем по БПЛА.",
         cooldownSec = 6.5f,
         durationSec = 6.0f,
         radius = 0.18f,
@@ -212,15 +351,15 @@ enum class SpecialUnitType(
     ARMORED_AA(
         shortName = "Бронепоїзд",
         fullName = "Бронепоїзд ППО «Фортеця»",
-        description = "Важкий ППО-купол: збиває реактивні БПЛА та перехоплює ракети.",
+        description = "Важкий ППО-купол: перехоплює ракети та реактивні дрони.",
         cooldownSec = 13.0f,
         durationSec = 8.5f,
         radius = 0.20f,
     ),
     REPAIR_CREW(
-        shortName = "Ремпотяг",
-        fullName = "Аварійно-відновлювальний потяг",
-        description = "Миттєво ремонтує пошкоджений поїзд, додає +14% міцності мережі та гальмує поїзди поруч.",
+        shortName = "Ремпотяг+",
+        fullName = "Екстрений ремпотяг",
+        description = "Терміновий ремонт колії, мосту або поїзда поруч (+14% мережі).",
         cooldownSec = 11.0f,
         durationSec = 3.5f,
         radius = 0.21f,
@@ -245,7 +384,7 @@ data class ImpactEvent(
     val isTrainHit: Boolean,
     val label: String,
     val ageSec: Float = 0f,
-    val maxAgeSec: Float = 1.4f,
+    val maxAgeSec: Float = 1.5f,
 )
 
 data class InterceptorBeam(
@@ -264,11 +403,15 @@ data class GameUiState(
     val showDifficultyPicker: Boolean = true,
     val wave: Int = 1,
     val wavePhase: WavePhase = WavePhase.ALERT,
-    val phaseRemainingSec: Float = 24f,
+    val alertLevel: AlertLevel = AlertLevel.CALM,
+    val phaseRemainingSec: Float = 0f,
     val remainingWaveSpawns: Int = 0,
     val score: Int = 0,
+    val coins: Int = 120,
+    val totalCoinsEarned: Int = 0,
     val networkIntegrity: Int = 100,
     val trainsSaved: Int = 0,
+    val passengersSaved: Int = 0,
     val threatsNeutralized: Int = 0,
     val hitsTaken: Int = 0,
     val elapsedSeconds: Int = 0,
@@ -278,9 +421,16 @@ data class GameUiState(
     val resultSaved: Boolean = false,
     val saveError: String? = null,
     val selectedTrainId: String? = null,
+    val selectedCityId: String? = null,
     val armedUnit: SpecialUnitType? = null,
+    val armedPvo: PvoDefenseType? = null,
     val unitCooldowns: Map<SpecialUnitType, Float> = SpecialUnitType.entries.associateWith { 0f },
     val trains: List<TrainState> = emptyList(),
+    val autoRepairTrains: List<AutoRepairTrain> = emptyList(),
+    val cities: List<CityLifeState> = emptyList(),
+    val cityTrafficDots: List<CityTrafficDot> = emptyList(),
+    val infrastructure: List<InfrastructureObject> = emptyList(),
+    val placedPvo: List<PlacedPvo> = emptyList(),
     val targets: List<AerialTarget> = emptyList(),
     val deployedUnits: List<DeployedUnit> = emptyList(),
     val impacts: List<ImpactEvent> = emptyList(),
@@ -289,192 +439,5 @@ data class GameUiState(
     val waveBanner: String? = null,
     val screenShake: Float = 0f,
     val cameraCenterX: Float = 0.5f,
-    val cameraCenterY: Float = 0.5f,
+    val cameraCenterY: Float = 0.46f,
 )
-
-object UkraineRailMap {
-    val stations = listOf(
-        // Easy + Core Hubs
-        StationNode("lviv", "Львів", 0.14f, 0.34f, DifficultyLevel.EASY),
-        StationNode("vinnytsia", "Вінниця", 0.35f, 0.44f, DifficultyLevel.EASY),
-        StationNode("kyiv", "Київ", 0.50f, 0.24f, DifficultyLevel.EASY),
-        StationNode("odesa", "Одеса", 0.48f, 0.80f, DifficultyLevel.EASY),
-        StationNode("dnipro", "Дніпро", 0.74f, 0.52f, DifficultyLevel.EASY),
-        StationNode("kharkiv", "Харків", 0.84f, 0.27f, DifficultyLevel.EASY),
-        // Medium additional stations
-        StationNode("fastiv", "Фастів", 0.44f, 0.31f, DifficultyLevel.MEDIUM),
-        StationNode("poltava", "Полтава", 0.68f, 0.34f, DifficultyLevel.MEDIUM),
-        StationNode("zaporizhzhia", "Запоріжжя", 0.79f, 0.70f, DifficultyLevel.MEDIUM),
-        StationNode("zhytomyr", "Житомир", 0.38f, 0.27f, DifficultyLevel.MEDIUM),
-        StationNode("stryi", "Стрий", 0.12f, 0.48f, DifficultyLevel.MEDIUM),
-        // Hard huge network additional stations
-        StationNode("rivne", "Рівне", 0.24f, 0.24f, DifficultyLevel.HARD),
-        StationNode("chernihiv", "Чернігів", 0.55f, 0.13f, DifficultyLevel.HARD),
-        StationNode("sumy", "Суми", 0.74f, 0.17f, DifficultyLevel.HARD),
-        StationNode("kryvyi_rih", "Кривий Ріг", 0.64f, 0.63f, DifficultyLevel.HARD),
-        StationNode("mykolaiv", "Миколаїв", 0.57f, 0.77f, DifficultyLevel.HARD),
-        StationNode("ivano_frankivsk", "Ів.-Франківськ", 0.16f, 0.56f, DifficultyLevel.HARD),
-        StationNode("kremenchuk", "Кременчук", 0.63f, 0.44f, DifficultyLevel.HARD),
-    )
-
-    val borderOutline = listOf(
-        Offset(0.09f, 0.22f),
-        Offset(0.24f, 0.14f),
-        Offset(0.45f, 0.10f),
-        Offset(0.67f, 0.10f),
-        Offset(0.86f, 0.16f),
-        Offset(0.94f, 0.34f),
-        Offset(0.91f, 0.54f),
-        Offset(0.85f, 0.73f),
-        Offset(0.71f, 0.87f),
-        Offset(0.58f, 0.90f),
-        Offset(0.49f, 0.85f),
-        Offset(0.36f, 0.75f),
-        Offset(0.22f, 0.62f),
-        Offset(0.10f, 0.48f),
-        Offset(0.07f, 0.32f),
-    )
-
-    val corridors = listOf(
-        // --- EASY (4 trains: 2 Express + 2 Elektrycky) ---
-        RailwayCorridor(
-            id = "kyiv_lviv",
-            routeName = "Київ — Львів",
-            trainNumber = "№ 715",
-            category = TrainCategory.EXPRESS,
-            points = listOf(Offset(0.50f, 0.24f), Offset(0.32f, 0.30f), Offset(0.14f, 0.34f)),
-            minDifficulty = DifficultyLevel.EASY,
-            baseCruiseSpeed = 0.056f,
-        ),
-        RailwayCorridor(
-            id = "kyiv_kharkiv",
-            routeName = "Київ — Харків",
-            trainNumber = "№ 724",
-            category = TrainCategory.EXPRESS,
-            points = listOf(Offset(0.50f, 0.24f), Offset(0.68f, 0.34f), Offset(0.84f, 0.27f)),
-            minDifficulty = DifficultyLevel.EASY,
-            baseCruiseSpeed = 0.058f,
-        ),
-        RailwayCorridor(
-            id = "el_kyiv_fastiv",
-            routeName = "Київ — Фастів",
-            trainNumber = "№ 6012",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.50f, 0.24f), Offset(0.44f, 0.31f), Offset(0.35f, 0.44f)),
-            minDifficulty = DifficultyLevel.EASY,
-            baseCruiseSpeed = 0.042f,
-        ),
-        RailwayCorridor(
-            id = "el_dnipro_kharkiv",
-            routeName = "Дніпро — Харків",
-            trainNumber = "№ 6508",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.74f, 0.52f), Offset(0.79f, 0.40f), Offset(0.84f, 0.27f)),
-            minDifficulty = DifficultyLevel.EASY,
-            baseCruiseSpeed = 0.040f,
-        ),
-
-        // --- MEDIUM (+5 trains = 9 total) ---
-        RailwayCorridor(
-            id = "kyiv_odesa",
-            routeName = "Київ — Одеса",
-            trainNumber = "№ 105",
-            category = TrainCategory.EXPRESS,
-            points = listOf(Offset(0.50f, 0.24f), Offset(0.45f, 0.54f), Offset(0.48f, 0.80f)),
-            minDifficulty = DifficultyLevel.MEDIUM,
-            baseCruiseSpeed = 0.055f,
-        ),
-        RailwayCorridor(
-            id = "dnipro_zp",
-            routeName = "Дніпро — Запоріжжя",
-            trainNumber = "№ 6504",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.74f, 0.52f), Offset(0.77f, 0.61f), Offset(0.79f, 0.70f)),
-            minDifficulty = DifficultyLevel.MEDIUM,
-            baseCruiseSpeed = 0.044f,
-        ),
-        RailwayCorridor(
-            id = "vinnytsia_dnipro",
-            routeName = "Вінниця — Дніпро",
-            trainNumber = "№ 086",
-            category = TrainCategory.EXPRESS,
-            points = listOf(Offset(0.35f, 0.44f), Offset(0.55f, 0.49f), Offset(0.74f, 0.52f)),
-            minDifficulty = DifficultyLevel.MEDIUM,
-            baseCruiseSpeed = 0.052f,
-        ),
-        RailwayCorridor(
-            id = "el_lviv_stryi",
-            routeName = "Львів — Стрий",
-            trainNumber = "№ 6108",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.14f, 0.34f), Offset(0.13f, 0.41f), Offset(0.12f, 0.48f)),
-            minDifficulty = DifficultyLevel.MEDIUM,
-            baseCruiseSpeed = 0.045f,
-        ),
-        RailwayCorridor(
-            id = "el_kyiv_zhytomyr",
-            routeName = "Київ — Житомир",
-            trainNumber = "№ 6414",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.50f, 0.24f), Offset(0.44f, 0.25f), Offset(0.38f, 0.27f)),
-            minDifficulty = DifficultyLevel.MEDIUM,
-            baseCruiseSpeed = 0.043f,
-        ),
-
-        // --- HARD (+6 trains = 15 total across huge map) ---
-        RailwayCorridor(
-            id = "el_kyiv_chernihiv",
-            routeName = "Київ — Чернігів",
-            trainNumber = "№ 6802",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.50f, 0.24f), Offset(0.53f, 0.18f), Offset(0.55f, 0.13f)),
-            minDifficulty = DifficultyLevel.HARD,
-            baseCruiseSpeed = 0.044f,
-        ),
-        RailwayCorridor(
-            id = "kharkiv_sumy",
-            routeName = "Харків — Суми",
-            trainNumber = "№ 6204",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.84f, 0.27f), Offset(0.79f, 0.22f), Offset(0.74f, 0.17f)),
-            minDifficulty = DifficultyLevel.HARD,
-            baseCruiseSpeed = 0.043f,
-        ),
-        RailwayCorridor(
-            id = "kyiv_rivne",
-            routeName = "Київ — Рівне",
-            trainNumber = "№ 043",
-            category = TrainCategory.EXPRESS,
-            points = listOf(Offset(0.50f, 0.24f), Offset(0.37f, 0.25f), Offset(0.24f, 0.24f)),
-            minDifficulty = DifficultyLevel.HARD,
-            baseCruiseSpeed = 0.056f,
-        ),
-        RailwayCorridor(
-            id = "dnipro_kryvyi_rih",
-            routeName = "Дніпро — Кривий Ріг",
-            trainNumber = "№ 6402",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.74f, 0.52f), Offset(0.69f, 0.58f), Offset(0.64f, 0.63f)),
-            minDifficulty = DifficultyLevel.HARD,
-            baseCruiseSpeed = 0.045f,
-        ),
-        RailwayCorridor(
-            id = "odesa_mykolaiv",
-            routeName = "Одеса — Миколаїв",
-            trainNumber = "№ 6310",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.48f, 0.80f), Offset(0.53f, 0.78f), Offset(0.57f, 0.77f)),
-            minDifficulty = DifficultyLevel.HARD,
-            baseCruiseSpeed = 0.044f,
-        ),
-        RailwayCorridor(
-            id = "lviv_if",
-            routeName = "Львів — Ів.-Франківськ",
-            trainNumber = "№ 6422",
-            category = TrainCategory.ELEKTRYCHKA,
-            points = listOf(Offset(0.14f, 0.34f), Offset(0.14f, 0.46f), Offset(0.16f, 0.56f)),
-            minDifficulty = DifficultyLevel.HARD,
-            baseCruiseSpeed = 0.042f,
-        ),
-    )
-}

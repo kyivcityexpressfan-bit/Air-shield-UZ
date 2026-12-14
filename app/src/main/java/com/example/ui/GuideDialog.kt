@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.game.PvoDefenseType
 import com.example.game.SpecialUnitType
 import com.example.ui.theme.UzAlertRed
 import com.example.ui.theme.UzAzureLight
@@ -47,7 +48,7 @@ fun GuideDialog(onDismiss: () -> Unit) {
         containerColor = UzSurface,
         title = {
             Text(
-                text = "ДОВІДНИК МОНІТОРИНГУ УЗ",
+                text = "ДОВІДНИК ДИСПЕТЧЕРА",
                 style = MaterialTheme.typography.titleLarge,
                 color = UzGoldAmber,
             )
@@ -56,37 +57,75 @@ fun GuideDialog(onDismiss: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = 430.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "ПОВІТРЯНІ ЦІЛІ",
+                    text = "ТРИВОГИ ТА РАДАР +100 КМ",
                     style = MaterialTheme.typography.labelLarge,
                     color = UzRadarCyan,
                 )
                 GuideItemRow(
-                    dotColor = UzDroneOrange,
-                    title = "Простий БПЛА",
-                    desc = "Помірна швидкість. Зупиняйте поїзд перед зоною удару або глушіть РЕБ-дрезиною / МВГ.",
+                    dotColor = UzRadarCyan,
+                    title = "Ранній радар +100 км",
+                    desc = "Цілі видно за 100+ км до залізниці та міст. Встигайте зупиняти поїзди або ставити ППО.",
                 )
                 GuideItemRow(
-                    dotColor = UzJetMagenta,
-                    title = "Реактивний БПЛА",
-                    desc = "Майже вдвічі швидший! Стійкіший до РЕБ — перехоплюйте МВГ «Зеніт», Бронепоїздом або екстреним СТОПом.",
+                    dotColor = UzGoldAmber,
+                    title = "Жовта тривога (≤70 км)",
+                    desc = "У радіусі 70 км зафіксовані БПЛА. Міський транспорт переходить у обережний режим.",
                 )
                 GuideItemRow(
                     dotColor = UzAlertRed,
-                    title = "Ракета",
-                    desc = "Надвисока швидкість і великий радіус прильоту. Рятує миттєвий СТОП поїзда або купол Бронепоїзда ППО.",
+                    title = "Червона тривога (≤70 км)",
+                    desc = "Ракета у зоні 70 км! Мешканці міст прямують в укриття. Рятуйте мости, поїзди та ТЕС.",
                 )
 
                 HorizontalDivider(color = UzOutline)
 
                 Text(
-                    text = "СПЕЦТЕХНІКА ЗАХИСТУ",
+                    text = "ПОВІТРЯНІ ЦІЛІ ТА РЕМОНТ",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = UzDroneOrange,
+                )
+                GuideItemRow(
+                    dotColor = UzDroneOrange,
+                    title = "БПЛА / Реактивний БПЛА",
+                    desc = "Летять по поїздах, електричках та мостах/ТЕС. Зупинка поїзда додає час запізнення (+хв).",
+                )
+                GuideItemRow(
+                    dotColor = UzJetMagenta,
+                    title = "Автоматичний ремпотяг",
+                    desc = "Після прильоту по залізниці або поїзду ремпотяг сам виїжджає зі станції й відновлює колію.",
+                )
+
+                HorizontalDivider(color = UzOutline)
+
+                Text(
+                    text = "ПОСТІЙНЕ ППО ЗА МОНЕТКИ 🪙",
                     style = MaterialTheme.typography.labelLarge,
                     color = UzGoldAmber,
+                )
+                PvoDefenseType.entries.forEach { pvo ->
+                    val c = when (pvo) {
+                        PvoDefenseType.ZUSHKA_AA -> UzGoldAmber
+                        PvoDefenseType.POKROVA_EW -> UzRadarCyan
+                        PvoDefenseType.IRIS_SAM -> UzSafeGreen
+                    }
+                    GuideItemRow(
+                        dotColor = c,
+                        title = "${pvo.fullName} (${pvo.costCoins} 🪙)",
+                        desc = pvo.description,
+                    )
+                }
+
+                HorizontalDivider(color = UzOutline)
+
+                Text(
+                    text = "СПЕЦТЕХНІКА (ПЕРЕЗАРЯДКА)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = UzAzureLight,
                 )
                 SpecialUnitType.entries.forEach { unit ->
                     val c = when (unit) {

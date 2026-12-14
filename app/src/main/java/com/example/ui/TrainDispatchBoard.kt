@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsRailway
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -70,7 +72,6 @@ fun TrainDispatchBoard(
     modifier: Modifier = Modifier,
 ) {
     val threatenedCount = trains.count { it.isThreatened && !it.commandedStop && it.status != TrainStatus.DAMAGED }
-    // Show threatened trains first on the board so players on big maps never miss them!
     val sortedTrains = remember(trains) {
         trains.sortedWith(
             compareByDescending<TrainState> { it.isThreatened }
@@ -103,7 +104,7 @@ fun TrainDispatchBoard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "ТАБЛО ПОЇЗДІВ УЗ",
+                        text = "ТАБЛО ПОЇЗДІВ",
                         style = MaterialTheme.typography.labelLarge,
                         color = UzGoldAmber,
                     )
@@ -134,9 +135,10 @@ fun TrainDispatchBoard(
                         )
                     }
                 } else {
+                    val totalPax = trains.sumOf { it.passengerCount }
                     Text(
-                        text = "ПОЇЗДІВ: ${trains.size}",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "ПОЇЗДІВ: ${trains.size} • $totalPax ПАС.",
+                        style = MaterialTheme.typography.labelSmall,
                         color = UzRadarCyan,
                     )
                 }
@@ -145,7 +147,7 @@ fun TrainDispatchBoard(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 178.dp),
+                    .heightIn(max = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(sortedTrains, key = { it.id }) { train ->
@@ -209,7 +211,7 @@ private fun TrainBoardRow(
                 .background(statusColor)
         )
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -239,24 +241,52 @@ private fun TrainBoardRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = train.status.label,
+                    text = "${train.displayKmh} км/год",
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor,
                 )
-                Text(
-                    text = "${train.displayKmh} км/год",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = UzTextSecondary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Groups,
+                        contentDescription = null,
+                        tint = UzTextSecondary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "${train.passengerCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = UzTextSecondary,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Schedule,
+                        contentDescription = null,
+                        tint = if (train.delayMinutesRounded > 0) UzGoldAmber else UzSafeGreen,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = if (train.delayMinutesRounded > 0) "+${train.delayMinutesRounded} хв" else "Вчасно",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (train.delayMinutesRounded > 0) UzGoldAmber else UzSafeGreen,
+                    )
+                }
                 if (train.isThreatened && train.threatEtaSec != null) {
                     val eta = String.format(Locale.US, "%.1fс", train.threatEtaSec)
                     Text(
-                        text = "ЦІЛЬ ~$eta",
+                        text = "~$eta",
                         style = MaterialTheme.typography.labelSmall,
                         color = UzAlertRed,
                     )
@@ -289,7 +319,7 @@ private fun TrainBoardRow(
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .widthIn(min = 84.dp)
+                .widthIn(min = 82.dp)
                 .testTag("train_stop_toggle_${train.id}"),
         ) {
             Icon(

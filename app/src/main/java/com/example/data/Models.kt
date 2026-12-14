@@ -1,10 +1,7 @@
 package com.example.data
 
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
+import androidx.room.Entity
+import androidx.room.PrimaryKey
 
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
@@ -12,32 +9,31 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
-@Keep
-@IgnoreExtraProperties
-data class LeaderboardEntry(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val callsign: String = "",
+@Entity(tableName = "dispatcher_profile")
+data class DispatcherProfileEntity(
+    @PrimaryKey val id: Int = 1,
+    val callsign: String = "Диспетчер-УЗ",
     val bestScore: Long = 0L,
     val highestLevel: Long = 1L,
     val trainsSaved: Long = 0L,
+    val passengersSaved: Long = 0L,
     val threatsNeutralized: Long = 0L,
-    val visibility: String = "PUBLIC",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val totalCoinsEarned: Long = 0L,
+    val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
-@Keep
-@IgnoreExtraProperties
-data class ShiftRunRecord(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val score: Long = 0L,
-    val levelReached: Long = 1L,
-    val trainsSaved: Long = 0L,
-    val threatsNeutralized: Long = 0L,
-    val hitsTaken: Long = 0L,
-    val durationSeconds: Long = 0L,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
+@Entity(tableName = "shift_runs")
+data class ShiftRunEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val callsign: String,
+    val difficultyTitle: String,
+    val score: Long,
+    val levelReached: Long,
+    val trainsSaved: Long,
+    val passengersSaved: Long,
+    val threatsNeutralized: Long,
+    val hitsTaken: Long,
+    val coinsEarned: Long,
+    val durationSeconds: Long,
+    val createdAtMs: Long = System.currentTimeMillis(),
 )
